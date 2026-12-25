@@ -22,6 +22,9 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
   differs you choose between merging and replacing.
 - **Normalization** measures each song once (EBU R128) and adjusts its volume
   while playing. Music files are never changed.
+- **Skipping silence**: the same measurement finds silence of a second or more at
+  the start and end of songs, which is then left out of playback and the
+  timeline. Both can be turned off in Settings.
 - **Internet**: the Android app has no internet permission, so it cannot go
   online, and on macOS the sandbox stops it. On Windows the app makes no connections itself; Windows has no such
   permission to withhold, so block `music_player.exe` in the firewall if you

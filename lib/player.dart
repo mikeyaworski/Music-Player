@@ -161,14 +161,24 @@ class PlayerController extends ChangeNotifier {
 
   // ------------------------------------------------------------- internals
 
-  Track _track(Song s) => Track(
-    s.path,
-    library.absolute(s),
-    s.title,
-    s.artist,
-    s.album,
-    loudness?.gainFor(s) ?? 0,
-  );
+  Track _track(Song s) {
+    final part = loudness?.partOf(s);
+    return Track(
+      s.path,
+      library.absolute(s),
+      s.title,
+      s.artist,
+      s.album,
+      loudness?.gainFor(s) ?? 0,
+      fromMs: part?.from ?? 0,
+      toMs: part?.to ?? 0,
+    );
+  }
+
+  int _lengthOf(Song s) => loudness?.lengthOf(s) ?? s.durationMs;
+
+  /// What the engine was given: the song that plays, and the one after it.
+  Track? _loaded, _preloaded;
 
   /// Songs to measure first: this one and the next few.
   Iterable<Song> _upcoming() sync* {
@@ -188,8 +198,12 @@ class PlayerController extends ChangeNotifier {
     if (_ended) return;
     // Right at the start a correction is barely noticeable. Later it would be
     // a sudden jump, so then it waits until the song is next played.
-    if (song.path == current?.path && position.value < 4000) {
-      engine.setGain(loudness!.gainFor(song));
+    if (song.path == current?.path) {
+      final from = loudness!.partOf(song).from;
+      if (_loaded!.fromMs == 0 && position.value < from) {
+        return _start(play: playing); // Still in the silence: skip it.
+      }
+      if (position.value < 4000) engine.setGain(loudness!.gainFor(song));
     }
     if (song.path == queue.peekNext()) _preloadNext();
   }
@@ -202,13 +216,24 @@ class PlayerController extends ChangeNotifier {
     _preloadNext();
   }
 
+  /// Applies skipping silence, or no longer doing so, to what is playing.
+  void silenceChanged() {
+    final song = current;
+    if (_ended || song == null) return notifyListeners();
+    final at = position.value + _loaded!.fromMs;
+    final length = _lengthOf(song);
+    var to = at - loudness!.partOf(song).from;
+    if (to < 0 || length > 0 && to >= length) to = 0;
+    _start(play: playing, startMs: to);
+  }
+
   void _start({bool play = true, int startMs = 0}) {
     final song = current;
     if (song == null) return;
     _ended = false;
     position.value = startMs;
-    durationMs = song.durationMs;
-    engine.open(_track(song), play: play, startMs: startMs);
+    durationMs = _lengthOf(song);
+    engine.open(_loaded = _track(song), play: play, startMs: startMs);
     _preloadNext();
     notifyListeners();
     _saveSoon();
@@ -217,7 +242,7 @@ class PlayerController extends ChangeNotifier {
   void _preloadNext() {
     final path = queue.peekNext();
     final song = path == null ? null : library.find(path);
-    engine.setNext(song == null ? null : _track(song));
+    engine.setNext(_preloaded = song == null ? null : _track(song));
     loudness?.poke();
   }
 
@@ -237,7 +262,8 @@ class PlayerController extends ChangeNotifier {
         // The queue changed at the very moment of the change-over.
         if (song.path != id) return _start();
         position.value = 0;
-        durationMs = song.durationMs;
+        _loaded = _preloaded;
+        durationMs = _lengthOf(song);
         _preloadNext();
         notifyListeners();
         _saveSoon();

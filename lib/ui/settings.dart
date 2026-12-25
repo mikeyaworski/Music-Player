@@ -10,6 +10,7 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
     final app = AppScope.of(context);
     return StatefulBuilder(
       builder: (context, setState) => AlertDialog(
+        scrollable: true, // For small windows.
         title: const Text('Settings'),
         content: SizedBox(
           width: 380,
@@ -49,6 +50,16 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                 ),
                 value: app.loudness.enabled,
                 onChanged: (on) => setState(() => app.setNormalize(on)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Skip silence'),
+                subtitle: const Text(
+                  'Leaves out silence at the start and end of songs. '
+                  'Your files aren\'t changed.',
+                ),
+                value: app.loudness.skipSilence,
+                onChanged: (on) => setState(() => app.setSkipSilence(on)),
               ),
               if (platform.isDesktopWindows)
                 SwitchListTile(

@@ -18,6 +18,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -135,6 +136,16 @@ object Playback {
     private fun item(track: Map<String, Any>) = MediaItem.Builder()
         .setMediaId((track.getValue("id") as String).also { gains[it] = track.getValue("gainDb") as Double })
         .setUri(Uri.fromFile(File(track.getValue("file") as String)))
+        .setClippingConfiguration(
+            // Without the silence. Times are then relative to this part.
+            MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs((track.getValue("fromMs") as Number).toLong())
+                .setEndPositionMs(
+                    (track.getValue("toMs") as Number).toLong()
+                        .let { if (it > 0) it else C.TIME_END_OF_SOURCE },
+                )
+                .build(),
+        )
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(track["title"] as String)
@@ -171,6 +182,20 @@ object Playback {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val item = exo.currentMediaItem
+            if (item != null && generateSequence<Throwable>(error) { it.cause }
+                    .any { it is ClippingMediaSource.IllegalClippingException }
+            ) {
+                // A few files can't be started in the middle: play all of it.
+                exo.replaceMediaItem(
+                    exo.currentMediaItemIndex,
+                    item.buildUpon()
+                        .setClippingConfiguration(MediaItem.ClippingConfiguration.UNSET)
+                        .build(),
+                )
+                exo.prepare()
+                return
+            }
             send("failed")
             if (exo.hasNextMediaItem()) {
                 exo.seekToNextMediaItem()

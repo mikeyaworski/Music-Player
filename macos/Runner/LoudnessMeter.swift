@@ -1,7 +1,9 @@
 import AVFoundation
 
 /// Measures how loud a file is by decoding all of it: integrated loudness in
-/// LUFS as defined by ITU-R BS.1770 / EBU R128, and the peak in dB.
+/// LUFS as defined by ITU-R BS.1770 / EBU R128, and the peak in dB. Also where
+/// the first sound is and where the last one ends, in ms; the latter is 0 unless
+/// at least a second of silence follows. Silence is what stays below -50 dB.
 enum LoudnessMeter {
   /// Nil if the file is damaged or in an unsupported format.
   static func measure(_ path: String) -> [Double]? {
@@ -50,9 +52,14 @@ private struct R128 {
   private var frames = 0
   private var energy = 0.0
   private var peak = 0.0
+  private let rate: Double
+  private var count = 0  // Frames so far.
+  private var firstSound = -1
+  private var lastSound = -1
 
   init(rate: Double, channels: Int) {
     self.channels = channels
+    self.rate = rate
     stepFrames = Int(rate / 10)
     var k = tan(Double.pi * 1681.974450955533 / rate)
     var q = 0.7071752369554196
@@ -74,9 +81,14 @@ private struct R128 {
       for ch in 0..<channels {
         let x = Double(data[ch][i])
         peak = max(peak, abs(x))
+        if abs(x) > 0.00316 {
+          if firstSound < 0 { firstSound = count }
+          lastSound = count
+        }
         let y = highPass.run(ch, shelf.run(ch, x))
         energy += y * y
       }
+      count += 1
       frames += 1
       if frames == stepFrames {
         steps.append(energy / Double(stepFrames))
@@ -92,9 +104,12 @@ private struct R128 {
     let blocks = steps.indices.dropFirst(3).map { average(Array(steps[($0 - 3)...$0])) }
     // Silence, then passages far quieter than the rest, don't count.
     let audible = blocks.filter { lufs($0) > -70 }
-    if audible.isEmpty { return [-70, -70] }
+    if audible.isEmpty { return [-70, -70, 0, 0] }
     let gate = lufs(average(audible)) - 10
     let level = lufs(average(audible.filter { lufs($0) > gate }))
-    return [level, peak > 0 ? 20 * log10(peak) : -70]
+    let end = Double(count - lastSound) > rate ? Double(lastSound) * 1000 / rate : 0
+    return [
+      level, peak > 0 ? 20 * log10(peak) : -70, Double(max(firstSound, 0)) * 1000 / rate, end,
+    ]
   }
 }

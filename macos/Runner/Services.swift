@@ -73,7 +73,8 @@ extension Song {
     self.init(
       id: id, file: file, title: map["title"] as? String ?? "",
       artist: map["artist"] as? String ?? "", album: map["album"] as? String ?? "",
-      gainDb: map["gainDb"] as? Double ?? 0)
+      gainDb: map["gainDb"] as? Double ?? 0,
+      fromMs: map["fromMs"] as? Int ?? 0, toMs: map["toMs"] as? Int ?? 0)
   }
 }
 

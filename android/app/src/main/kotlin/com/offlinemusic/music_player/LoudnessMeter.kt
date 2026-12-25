@@ -103,8 +103,11 @@ object LoudnessMeter {
     }
 }
 
-/** Integrated loudness as defined by ITU-R BS.1770 / EBU R128. */
-private class R128(rate: Int, private val channels: Int) {
+/**
+ * Integrated loudness as defined by ITU-R BS.1770 / EBU R128. Also finds the
+ * silence at both ends, meaning whatever stays below -50 dB.
+ */
+private class R128(private val rate: Int, private val channels: Int) {
     /** One second-order filter with its own state per channel. */
     private class Filter(
         val b0: Double, val b1: Double, val b2: Double,
@@ -147,6 +150,9 @@ private class R128(rate: Int, private val channels: Int) {
     private var energy = 0.0
     private var peak = 0.0
     private var channel = 0
+    private var count = 0L // Frames so far.
+    private var firstSound = -1L
+    private var lastSound = -1L
 
     fun add(data: ByteBuffer, float: Boolean) {
         if (float) {
@@ -160,10 +166,15 @@ private class R128(rate: Int, private val channels: Int) {
 
     private fun sample(x: Double) {
         peak = max(peak, abs(x))
+        if (abs(x) > SILENCE) {
+            if (firstSound < 0) firstSound = count
+            lastSound = count
+        }
         val y = highPass.run(channel, shelf.run(channel, x))
         energy += y * y
         if (++channel < channels) return
         channel = 0
+        count++
         if (++frames < stepFrames) return
         steps.add(energy / stepFrames)
         frames = 0
@@ -178,9 +189,19 @@ private class R128(rate: Int, private val channels: Int) {
         }
         // Silence, then passages far quieter than the rest, don't count.
         val audible = blocks.filter { lufs(it) > -70 }
-        if (audible.isEmpty()) return listOf(-70.0, -70.0)
+        if (audible.isEmpty()) return listOf(-70.0, -70.0, 0.0, 0.0)
         val gate = lufs(audible.average()) - 10
         val level = lufs(audible.filter { lufs(it) > gate }.average())
-        return listOf(level, if (peak > 0) 20 * log10(peak) else -70.0)
+        val end = if (count - lastSound > rate) lastSound * 1000.0 / rate else 0.0
+        return listOf(
+            level,
+            if (peak > 0) 20 * log10(peak) else -70.0,
+            max(firstSound, 0L) * 1000.0 / rate,
+            end,
+        )
+    }
+
+    private companion object {
+        const val SILENCE = 0.00316 // -50 dB
     }
 }

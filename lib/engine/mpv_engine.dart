@@ -1,4 +1,5 @@
 import 'dart:ffi';
+import 'dart:math';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
@@ -89,14 +90,20 @@ class MpvEngine extends AudioEngine {
     if (p.data == nullptr) return;
     switch (p.name.toDartString()) {
       case 'time-pos':
-        final ms = (p.data.cast<Double>().value * 1000).round();
         if (_loading || _current == null) return;
+        final ms = max(
+          0,
+          (p.data.cast<Double>().value * 1000).round() - _current!.fromMs,
+        );
         if ((ms - _lastPosition).abs() < 200) return;
         _lastPosition = ms;
         onEvent(PositionChanged(ms));
       case 'duration':
-        if (_current == null) return;
-        onEvent(DurationChanged((p.data.cast<Double>().value * 1000).round()));
+        final t = _current;
+        if (t == null) return;
+        final all = (p.data.cast<Double>().value * 1000).round();
+        final to = t.toMs > 0 ? min(t.toMs, all) : all;
+        onEvent(DurationChanged(to - t.fromMs));
       case 'pause':
         _playing = p.data.cast<Int32>().value == 0;
         onEvent(PlayingChanged(_playing && _current != null));
@@ -127,13 +134,19 @@ class MpvEngine extends AudioEngine {
       track.file,
       'replace',
       '-1',
-      'start=${startMs / 1000},volume-gain=${track.gainDb.toStringAsFixed(2)}',
+      _options(track, startMs),
     ]);
     // mpv only reports changes, and it may be unpaused already.
     _playing = play;
     onEvent(PlayingChanged(play));
     _showNowPlaying();
   }
+
+  String _options(Track t, int startMs) => [
+    'start=${(t.fromMs + startMs) / 1000}',
+    if (t.toMs > 0) 'end=${t.toMs / 1000}',
+    'volume-gain=${t.gainDb.toStringAsFixed(2)}',
+  ].join(',');
 
   @override
   void setNext(Track? track) {
@@ -145,7 +158,7 @@ class MpvEngine extends AudioEngine {
         track.file,
         'append-play',
         '-1',
-        'volume-gain=${track.gainDb.toStringAsFixed(2)}',
+        _options(track, 0),
       ]);
     }
   }
@@ -157,7 +170,8 @@ class MpvEngine extends AudioEngine {
   @override
   void seek(int ms) {
     _lastPosition = -1000;
-    _command(['seek', '${ms / 1000}', 'absolute+exact']);
+    final from = _current?.fromMs ?? 0;
+    _command(['seek', '${(from + ms) / 1000}', 'absolute+exact']);
   }
 
   @override

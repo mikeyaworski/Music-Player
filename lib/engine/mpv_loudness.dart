@@ -19,12 +19,22 @@ class MpvLoudnessMeter extends LoudnessMeter {
       'ao-null-untimed': 'yes',
       'keep-open': 'yes', // So the result can still be read at the end.
       'ad-lavc-threads': '1',
-      'af': '@r128:lavfi=[ebur128=metadata=1:peak=sample]',
+      // The second filter drops the silence at the start; how many samples
+      // that leaves tells how long the silence was.
+      'af':
+          '@r128:lavfi=[ebur128=metadata=1:peak=sample,'
+          'silencedetect=noise=-50dB:duration=1,$_count],'
+          '@rest:lavfi=[silenceremove=start_periods=1:start_threshold=-50dB:'
+          'detection=peak,$_count]',
     });
     _mpv.watch(_handle, 'eof-reached', mpvFormatFlag);
     _wakeup = NativeCallable.listener((Pointer<Void> _) => _drain());
     _mpv.setWakeup(_handle, _wakeup.nativeFunction, nullptr);
   }
+
+  static const _count =
+      'astats=metadata=1:measure_perchannel=none:'
+      'measure_overall=Number_of_samples';
 
   @override
   Future<LoudnessReading?> measure(String file) {
@@ -58,8 +68,12 @@ class MpvLoudnessMeter extends LoudnessMeter {
   }
 
   LoudnessReading? _read() {
-    double? value(String key) => double.tryParse(
-      _mpv.get(_handle, 'af-metadata/r128/by-key/lavfi.r128.$key') ?? '',
+    double? number(String property) =>
+        double.tryParse(_mpv.get(_handle, property) ?? '');
+    double? value(String key) =>
+        number('af-metadata/r128/by-key/lavfi.r128.$key');
+    double? samples(String filter) => number(
+      'af-metadata/$filter/by-key/lavfi.astats.Overall.Number_of_samples',
     );
     final lufs = value('I');
     if (lufs == null) return null;
@@ -67,7 +81,17 @@ class MpvLoudnessMeter extends LoudnessMeter {
     for (var ch = 0; ch < 8; ch++) {
       peak = max(peak, value('sample_peaks_ch$ch') ?? 0);
     }
-    return (lufs: lufs, peakDb: peak > 0 ? 20 * log(peak) / ln10 : 0);
+    final all = samples('r128') ?? 0, rest = samples('rest') ?? all;
+    final rate = number('audio-params/samplerate') ?? 0;
+    // Where the last long silence began, unless sound followed it.
+    final quiet = number('af-metadata/r128/by-key/lavfi.silence_start') ?? 0;
+    final sound = number('af-metadata/r128/by-key/lavfi.silence_end') ?? 0;
+    return (
+      lufs: lufs,
+      peakDb: peak > 0 ? 20 * log(peak) / ln10 : 0,
+      soundFromMs: rate > 0 ? ((all - rest) / rate * 1000).round() : 0,
+      soundToMs: quiet > sound ? (quiet * 1000).round() : 0,
+    );
   }
 
   void _finish(LoudnessReading? r) {

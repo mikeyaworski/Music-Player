@@ -77,6 +77,7 @@ class AppModel {
       volume.value = (j['volume'] as num).toDouble();
       accent.value = Accent.values.byName(j['accent'] as String);
       loudness.enabled = j['normalize'] as bool;
+      loudness.skipSilence = j['skipSilence'] as bool? ?? true;
       _ownMediaKeys = j['ownMediaKeys'] as bool;
     } catch (_) {
       // First start, or damaged settings: use the defaults.
@@ -99,6 +100,7 @@ class AppModel {
       'volume': volume.value,
       'accent': accent.value.name,
       'normalize': loudness.enabled,
+      'skipSilence': loudness.skipSilence,
       'ownMediaKeys': _ownMediaKeys,
     }),
   );
@@ -112,6 +114,7 @@ class AppModel {
         'sort': sort.value.name,
         'accent': accent.value.name,
         'normalize': loudness.enabled,
+        'skipSilence': loudness.skipSilence,
         'ownMediaKeys': _ownMediaKeys,
       },
       later: later.songs,
@@ -134,6 +137,9 @@ class AppModel {
     loudness.addMeasured(b.loudness);
     if (s['normalize'] case final bool on) loudness.enabled = on;
     player.normalizationChanged();
+    if (s['skipSilence'] case final bool on when on != loudness.skipSilence) {
+      setSkipSilence(on);
+    }
     _save();
     say('Imported ${n == 1 ? '1 playlist' : '$n playlists'} and settings');
   }
@@ -207,6 +213,13 @@ class AppModel {
   void setNormalize(bool on) {
     loudness.enabled = on;
     player.normalizationChanged();
+    _save();
+  }
+
+  void setSkipSilence(bool on) {
+    loudness.skipSilence = on;
+    player.silenceChanged();
+    loudness.poke();
     _save();
   }
 

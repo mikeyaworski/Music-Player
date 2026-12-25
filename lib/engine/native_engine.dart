@@ -33,6 +33,8 @@ class NativeEngine extends AudioEngine {
     'artist': t.artist,
     'album': t.album,
     'gainDb': t.gainDb,
+    'fromMs': t.fromMs,
+    'toMs': t.toMs,
   };
 
   void _send(String method, [Object? args]) =>
@@ -67,6 +69,12 @@ class NativeLoudnessMeter extends LoudnessMeter {
   @override
   Future<LoudnessReading?> measure(String file) async {
     final r = await _channel.invokeListMethod<double>('measure', file);
-    return r == null ? null : (lufs: r[0], peakDb: r[1]);
+    if (r == null) return null;
+    return (
+      lufs: r[0],
+      peakDb: r[1],
+      soundFromMs: r[2].round(),
+      soundToMs: r[3].round(),
+    );
   }
 }

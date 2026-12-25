@@ -459,7 +459,8 @@ class _HomeState extends State<Home> {
       overflow: TextOverflow.ellipsis,
       style: narrow ? text.headlineSmall : text.displaySmall,
     );
-    final minutes = songs.fold(0, (sum, s) => sum + s.durationMs) ~/ 60000;
+    final minutes =
+        songs.fold(0, (sum, s) => sum + app.loudness.lengthOf(s)) ~/ 60000;
     final missing = (playlist?.entries.length ?? songs.length) - songs.length;
     final summary = [
       count(songs.length),

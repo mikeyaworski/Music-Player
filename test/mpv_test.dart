@@ -6,8 +6,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_player/core/library.dart';
 import 'package:music_player/core/play_queue.dart';
+import 'package:music_player/core/loudness.dart';
 import 'package:music_player/engine/mpv_engine.dart';
+import 'package:music_player/engine/mpv_loudness.dart';
 import 'package:music_player/player.dart';
+
+import 'wav.dart';
 
 /// Runs the player against the real libmpv, without sound. Needs a Windows
 /// build first, which is what downloads libmpv.
@@ -67,6 +71,58 @@ void main() {
       player.play();
       await until(() => player.playing && on('ü 日本.opus'), 'playing again');
     }, timeout: const Timeout(Duration(seconds: 40)));
+
+    test('leaves out the silence at both ends', () async {
+      final music = library.root!;
+      for (final f in Directory(music).listSync()) {
+        f.deleteSync();
+      }
+      for (final name in ['1.wav', '2.wav']) {
+        writeWav(File('$music/$name'), [(3.0, 0.0), (2.5, 0.3), (2.0, 0.0)]);
+      }
+      await library.refresh(force: true);
+      final meter = MpvLoudnessMeter(dll.path);
+      addTearDown(meter.dispose);
+      final loudness = Loudness(meter, dir.path)..absolute = library.absolute;
+      final trimmed = PlayerController(
+        engine,
+        library,
+        dir.path,
+        loudness: loudness,
+      );
+      player.save();
+      player = trimmed; // For on() and tearDown.
+      loudness.spare = () => library.songs;
+      await loudness.poke();
+      expect(loudness.partOf(library.songs.first).from, closeTo(2900, 30));
+      expect(loudness.partOf(library.songs.first).to, closeTo(5800, 30));
+
+      final watch = Stopwatch()..start();
+      final seen = <int>[], lengths = <int>{};
+      trimmed.position.addListener(() => seen.add(trimmed.position.value));
+      trimmed.addListener(() => lengths.add(trimmed.durationMs));
+      trimmed.playFrom(library.songs, 0);
+      await until(() => on('1.wav'), 'start');
+      await until(() => on('2.wav'), 'the second song');
+      expect(watch.elapsedMilliseconds, inInclusiveRange(2500, 4500));
+      expect(seen.every((ms) => ms >= 0 && ms <= 2950), isTrue);
+      expect(lengths, everyElement(closeTo(2900, 60)));
+
+      trimmed.seek(1000);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(trimmed.position.value, closeTo(1100, 200));
+
+      // Switched off, the same moment of the song is 2.9 seconds further on.
+      trimmed.pause();
+      await until(() => !trimmed.playing, 'pause');
+      final at = trimmed.position.value;
+      loudness.skipSilence = false;
+      trimmed.silenceChanged();
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(trimmed.position.value, closeTo(at + 2900, 60));
+      expect(trimmed.durationMs, closeTo(7500, 30));
+      expect(trimmed.playing, isFalse);
+    });
 
     test('pause, seek, skip and queue', () async {
       player.playFrom(library.songs, 0);

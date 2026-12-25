@@ -62,6 +62,31 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(position, 100, accuracy: 2)
   }
 
+  func testPlaysOnlyThePartItIsGiven() {
+    var position = -1
+    var duration = -1
+    let done = expectation(description: "completed")
+    let player = Player { name, value in
+      if name == "position" { position = value as! Int }
+      if name == "duration" { duration = value as! Int }
+      if name == "completed" { done.fulfill() }
+    }
+    player.setVolume(0)
+    var part = song("a.flac")
+    part.fromMs = 500
+    part.toMs = 1500
+    player.open(part, play: false, startMs: 200)
+    XCTAssertEqual(duration, 1000, accuracy: 2)
+    XCTAssertEqual(position, 200, accuracy: 2)
+    player.seek(ms: 5000)
+    XCTAssertEqual(position, 1000, accuracy: 2)
+    player.seek(ms: 0)
+    let start = Date()
+    player.play()
+    wait(for: [done], timeout: 5)
+    XCTAssertLessThan(Date().timeIntervalSince(start), 1.8)
+  }
+
   func testSkipsABrokenFile() {
     var events: [String] = []
     let done = expectation(description: "completed")

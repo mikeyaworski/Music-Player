@@ -4,6 +4,9 @@ import MediaPlayer
 struct Song {
   let id, file, title, artist, album: String
   let gainDb: Double
+  /// The part to play; toMs is 0 for up to the end of the file.
+  var fromMs = 0
+  var toMs = 0
 }
 
 /// Plays the current song and runs on into the next one, without a gap if both
@@ -14,7 +17,15 @@ final class Player {
     let song: Song
     let file: AVAudioFile
     var rate: Double { file.processingFormat.sampleRate }
-    var ms: Int { Int(Double(file.length) / rate * 1000) }
+    /// The part to play, in frames. Everyone else sees only this part.
+    var first: AVAudioFramePosition { min(frame(song.fromMs), max(0, file.length - 1)) }
+    var end: AVAudioFramePosition {
+      song.toMs > song.fromMs ? min(frame(song.toMs), file.length) : file.length
+    }
+    var ms: Int { Int(Double(end - first) / rate * 1000) }
+    func frame(_ ms: Int) -> AVAudioFramePosition {
+      AVAudioFramePosition(Double(ms) / 1000 * rate)
+    }
   }
 
   private let send: (String, Any?) -> Void
@@ -56,7 +67,7 @@ final class Player {
     next = nil
     playing = play
     guard load(song) else { return }
-    startFrame = clamp(Int(Double(startMs) / 1000 * current!.rate))
+    startFrame = clamp(Int(current!.first + current!.frame(startMs)))
     if play { start(at: startFrame) }
     sendPlaying()
     sendPosition()
@@ -99,7 +110,7 @@ final class Player {
 
   func seek(ms: Int) {
     guard let current else { return }
-    let at = clamp(Int(Double(ms) / 1000 * current.rate))
+    let at = clamp(Int(current.first + current.frame(ms)))
     if playing {
       start(at: at)
     } else {
@@ -119,8 +130,8 @@ final class Player {
 
   private func clamp(_ frame: Int) -> AVAudioFramePosition {
     // Something has to be left to play, so that the end gets reported.
-    let last = max(0, (current?.file.length ?? 0) - 1)
-    return min(max(0, AVAudioFramePosition(frame)), last)
+    guard let current else { return 0 }
+    return min(max(current.first, AVAudioFramePosition(frame)), max(current.first, current.end - 1))
   }
 
   /// Makes [song] the current one. Reports it if the file can't be played.
@@ -137,7 +148,7 @@ final class Player {
       return false
     }
     current = Item(song: song, file: file)
-    startFrame = 0
+    startFrame = current!.first
     setGain(song.gainDb)
     send("duration", current!.ms)
     return true
@@ -171,7 +182,7 @@ final class Player {
     }
     startFrame = frame
     startTime = 0
-    schedule(current.file, from: frame)
+    schedule(current, from: frame)
     do {
       try engine.start()
     } catch {
@@ -185,10 +196,10 @@ final class Player {
     self.timer = timer
   }
 
-  private func schedule(_ file: AVAudioFile, from frame: AVAudioFramePosition) {
+  private func schedule(_ item: Item, from frame: AVAudioFramePosition) {
     let run = run
     node.scheduleSegment(
-      file, startingFrame: frame, frameCount: AVAudioFrameCount(file.length - frame), at: nil,
+      item.file, startingFrame: frame, frameCount: AVAudioFrameCount(item.end - frame), at: nil,
       completionCallbackType: .dataPlayedBack
     ) { [weak self] _ in
       DispatchQueue.main.async {
@@ -201,18 +212,19 @@ final class Player {
   private func tick() {
     sendPosition()
     guard queued == nil, let current, let next,
-      Double(current.file.length - frame) / current.rate < 4,
+      Double(current.end - frame) / current.rate < 4,
       let file = try? AVAudioFile(forReading: URL(fileURLWithPath: next.file)),
       file.length > 0, file.processingFormat == format
     else { return }
-    queued = Item(song: next, file: file)
-    schedule(file, from: 0)
+    let item = Item(song: next, file: file)
+    queued = item
+    schedule(item, from: item.first)
   }
 
   private func ended() {
     if let item = queued, let last = current {
-      startTime += last.file.length - startFrame
-      startFrame = 0
+      startTime += last.end - startFrame
+      startFrame = item.first
       current = item
       queued = nil
       next = nil
@@ -224,7 +236,7 @@ final class Player {
       next = nil
       send("advanced", song.id)
       if load(song) {
-        if playing { start(at: 0) }
+        if playing { start(at: startFrame) }
         showNowPlaying()
       }
     } else {
@@ -239,7 +251,7 @@ final class Player {
 
   private func sendPosition() {
     guard let current else { return }
-    send("position", Int(Double(frame) / current.rate * 1000))
+    send("position", Int((Double(frame - current.first) / current.rate * 1000).rounded()))
   }
 
   // MARK: Media keys and Control Center
@@ -279,7 +291,7 @@ final class Player {
       MPMediaItemPropertyArtist: current.song.artist,
       MPMediaItemPropertyAlbumTitle: current.song.album,
       MPMediaItemPropertyPlaybackDuration: Double(current.ms) / 1000,
-      MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(frame) / current.rate,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(frame - current.first) / current.rate,
       MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
     ]
     center.playbackState = playing ? .playing : .paused

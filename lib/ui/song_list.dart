@@ -527,7 +527,9 @@ class _RowState extends State<_Row> {
       ),
     );
     final time = cell(
-      song == null || song.durationMs == 0 ? '' : clock(song.durationMs),
+      song == null || song.durationMs == 0
+          ? ''
+          : clock(AppScope.of(context).loudness.lengthOf(song)),
     );
     final tick = w.picking
         ? Checkbox(value: w.selected, onChanged: (_) => w.onTap())

@@ -4,14 +4,20 @@ class Track {
 
   /// Volume change that brings the song to the common loudness.
   final double gainDb;
+
+  /// The part of the file to play, in ms; [toMs] is 0 for up to its end. To
+  /// everyone else the song starts at 0 and is as long as this part.
+  final int fromMs, toMs;
   const Track(
     this.id,
     this.file,
     this.title,
     this.artist,
     this.album,
-    this.gainDb,
-  );
+    this.gainDb, {
+    this.fromMs = 0,
+    this.toMs = 0,
+  });
 }
 
 sealed class EngineEvent {}
@@ -70,8 +76,15 @@ abstract class AudioEngine {
 }
 
 /// How loud a file is: perceived loudness in LUFS (EBU R128, as streaming
-/// services use) and the highest sample, in dB below full scale.
-typedef LoudnessReading = ({double lufs, double peakDb});
+/// services use) and the highest sample, in dB below full scale. Also where the
+/// first sound is, and where the last one ends if at least a second of silence
+/// follows it, else 0. Silence is what stays below -50 dB.
+typedef LoudnessReading = ({
+  double lufs,
+  double peakDb,
+  int soundFromMs,
+  int soundToMs,
+});
 
 /// Decodes files faster than real time to measure them.
 abstract class LoudnessMeter {
