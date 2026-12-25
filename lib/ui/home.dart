@@ -1,0 +1,816 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app_model.dart';
+import '../core/playlists.dart';
+import '../core/song.dart';
+import '../platform.dart' as platform;
+import 'dialogs.dart';
+import 'import_dialog.dart';
+import 'player_bar.dart';
+import 'queue_page.dart';
+import 'settings.dart';
+import 'song_list.dart';
+import 'theme.dart';
+import 'welcome.dart';
+
+enum _Tab { songs, playlists, queue }
+
+class Home extends StatefulWidget {
+  const Home({super.key});
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  _Tab _tab = _Tab.songs;
+  String? _playlist; // Name of the open playlist.
+  String? _renaming; // Name of the playlist being renamed in the list.
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+
+  // Sorting a big library on every rebuild would be wasteful.
+  List<Song>? _sortedFrom;
+  SortBy? _sortedBy;
+  List<Song> _sorted = const [];
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _go(_Tab tab, [String? playlist]) => setState(() {
+    _tab = tab;
+    _playlist = playlist;
+    _search.clear();
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            _searchFocus.requestFocus,
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+            _searchFocus.requestFocus,
+      },
+      child: Focus(
+        autofocus: true,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([app.library, app.playlists, app.sort]),
+          builder: (context, _) => LayoutBuilder(
+            builder: (context, size) =>
+                size.maxWidth >= 760 ? _wide(context) : _narrow(context),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _wide(BuildContext context) {
+    final playlist = _open(context);
+    Widget panel(Widget child) => Material(
+      color: Grays.panel,
+      borderRadius: panelRadius,
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+          child: Column(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    SizedBox(width: 240, child: panel(_sidebar(context))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: panel(
+                        Column(
+                          children: [
+                            _header(context, playlist),
+                            Expanded(child: _content(context, playlist)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const PlayerBar(wide: true),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _narrow(BuildContext context) {
+    final playlist = _open(context);
+    return PopScope(
+      canPop: _tab == _Tab.songs,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _go(playlist != null ? _Tab.playlists : _Tab.songs);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              _header(context, playlist, narrow: true),
+              Expanded(child: _content(context, playlist, narrow: true)),
+              const PlayerBar(wide: false),
+            ],
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab.index,
+          onDestinationSelected: (i) => _go(_Tab.values[i]),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.music_note_rounded),
+              label: 'Songs',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.library_music_rounded),
+              label: 'Playlists',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.queue_music_rounded),
+              label: 'Queue',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Playlist? _open(BuildContext context) {
+    final name = _playlist;
+    if (_tab != _Tab.playlists || name == null) return null;
+    return AppScope.of(context).playlists.named(name);
+  }
+
+  Widget _sidebar(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(8),
+    children: [
+      _SideItem(
+        icon: Icons.music_note_rounded,
+        label: 'Songs',
+        selected: _tab == _Tab.songs,
+        onTap: () => _go(_Tab.songs),
+      ),
+      _SideItem(
+        icon: Icons.queue_music_rounded,
+        label: 'Queue',
+        selected: _tab == _Tab.queue,
+        onTap: () => _go(_Tab.queue),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 20, 0, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Playlists',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            IconButton(
+              tooltip: 'New playlist',
+              onPressed: () => _create(context),
+              iconSize: 20,
+              icon: const Icon(Icons.add_rounded),
+            ),
+          ],
+        ),
+      ),
+      ..._playlistTiles(context),
+    ],
+  );
+
+  List<Widget> _playlistTiles(BuildContext context) {
+    final store = AppScope.of(context).playlists;
+    return [
+      for (final c in store.conflicts)
+        ListTile(
+          dense: true,
+          leading: Icon(
+            Icons.warning_amber,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          title: Text('${c.name} has two versions'),
+          subtitle: const Text('Choose what to keep'),
+          onTap: () => resolveConflict(context, c),
+        ),
+      for (final p in store.playlists)
+        if (p.name == _renaming)
+          _RenameField(
+            key: ValueKey('rename ${p.name}'),
+            playlist: p,
+            onDone: (name) => _finishRename(p, name),
+          )
+        else
+          DragTarget<SongDrag>(
+            onWillAcceptWithDetails: (d) =>
+                d.data.songs.isNotEmpty && d.data.playlist != p.name,
+            onAcceptWithDetails: (d) => _app.tryEdit(
+              () => _app.playlists.add(p, d.data.songs),
+              'Added ${count(d.data.songs.length)} to ${p.name}',
+            ),
+            builder: (_, hovering, _) => _SideItem(
+              label: p.name,
+              detail: count(p.entries.length),
+              selected: _tab == _Tab.playlists && p.name == _playlist,
+              highlighted: hovering.isNotEmpty,
+              onTap: () => _go(_Tab.playlists, p.name),
+              onMenu: (at) => _playlistContextMenu(context, p, at),
+            ),
+          ),
+      if (store.playlists.isEmpty)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('No playlists yet.'),
+        ),
+    ];
+  }
+
+  AppModel get _app => AppScope.of(context);
+
+  Future<void> _playlistContextMenu(
+    BuildContext context,
+    Playlist p,
+    Offset at,
+  ) async {
+    final screen = Overlay.of(context).context.size!;
+    final songs = [for (final e in p.entries) ?_app.library.find(e.path)];
+    final action = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        at.dx,
+        at.dy,
+        screen.width - at.dx,
+        screen.height - at.dy,
+      ),
+      items: [
+        PopupMenuItem(
+          enabled: songs.isNotEmpty,
+          value: () => _app.player.playAll(songs),
+          child: const Text('Play'),
+        ),
+        PopupMenuItem(
+          enabled: songs.isNotEmpty,
+          value: () => _app.player.addToQueue(songs),
+          child: const Text('Add to queue'),
+        ),
+        PopupMenuItem(
+          value: () => setState(() => _renaming = p.name),
+          child: const Text('Rename'),
+        ),
+        PopupMenuItem(
+          value: () => _delete(context, p),
+          child: const Text('Delete…'),
+        ),
+      ],
+    );
+    if (mounted) action?.call();
+  }
+
+  /// Returns what's wrong with [name], or null once the rename is settled.
+  String? _finishRename(Playlist p, String? name) {
+    if (name != null && name != p.name) {
+      final problem = _app.playlists.nameProblem(name, renaming: p);
+      if (problem != null) return problem;
+      if (_app.tryEdit(() => _app.playlists.rename(p, name)) &&
+          _playlist == p.name) {
+        _playlist = name;
+      }
+    }
+    setState(() => _renaming = null);
+    return null;
+  }
+
+  Future<void> _delete(BuildContext context, Playlist p) async {
+    if (await confirmDelete(context, p) &&
+        _app.tryEdit(() => _app.playlists.delete(p)) &&
+        _playlist == p.name) {
+      _go(_Tab.playlists);
+    }
+  }
+
+  Future<void> _create(BuildContext context) async {
+    final app = AppScope.of(context);
+    final name = await askPlaylistName(context);
+    if (name != null && app.tryEdit(() => app.playlists.create(name))) {
+      _go(_Tab.playlists, name);
+    }
+  }
+
+  Widget _header(
+    BuildContext context,
+    Playlist? playlist, {
+    bool narrow = false,
+  }) {
+    final app = AppScope.of(context), library = app.library;
+    final text = Theme.of(context).textTheme;
+    final faint = text.bodyMedium!.copyWith(color: Grays.faint);
+
+    // The songs that the big play and shuffle buttons act on.
+    final songs = switch (_tab) {
+      _Tab.songs => _filtered(app),
+      _Tab.playlists => [
+        for (final e in playlist?.entries ?? const <PlaylistEntry>[])
+          ?library.find(e.path),
+      ],
+      _Tab.queue => const <Song>[],
+    };
+    final isList = _tab == _Tab.songs || playlist != null;
+    final title = Text(
+      switch (_tab) {
+        _Tab.songs => 'Songs',
+        _Tab.playlists => playlist?.name ?? 'Playlists',
+        _Tab.queue => 'Queue',
+      },
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: narrow ? text.headlineSmall : text.displaySmall,
+    );
+    final minutes = songs.fold(0, (sum, s) => sum + s.durationMs) ~/ 60000;
+    final missing = (playlist?.entries.length ?? songs.length) - songs.length;
+    final summary = [
+      count(songs.length),
+      if (minutes >= 60) '${minutes ~/ 60} hr ${minutes % 60} min',
+      if (minutes > 0 && minutes < 60) '$minutes min',
+      if (missing > 0) '$missing not on this device',
+    ].join(' · ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            narrow && playlist != null ? 4 : (narrow ? 20 : 24),
+            narrow ? 8 : 20,
+            12,
+            0,
+          ),
+          child: Row(
+            children: [
+              if (narrow && playlist != null)
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => _go(_Tab.playlists),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+              Expanded(child: title),
+              if (_tab == _Tab.playlists && playlist == null)
+                IconButton(
+                  tooltip: 'New playlist',
+                  onPressed: () => _create(context),
+                  icon: const Icon(Icons.add_rounded),
+                ),
+              if (platform.isDesktopWindows) _importButton(context, app),
+              _libraryMenu(context, app),
+            ],
+          ),
+        ),
+        if (isList) ...[
+          Padding(
+            padding: EdgeInsets.fromLTRB(narrow ? 20 : 24, 2, 20, 0),
+            child: Text(summary, style: faint),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(narrow ? 20 : 24, 14, 12, 12),
+            child: Row(
+              children: [
+                RoundPlayButton(
+                  size: narrow ? 44 : 48,
+                  tooltip: 'Play all',
+                  onPressed: songs.isEmpty
+                      ? null
+                      : () => app.player.playAll(songs),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Shuffle all',
+                  iconSize: 26,
+                  onPressed: songs.isEmpty
+                      ? null
+                      : () => app.player.shuffleAll(songs),
+                  icon: const Icon(Icons.shuffle_rounded),
+                ),
+                if (playlist != null)
+                  _playlistMenu(context, app, playlist, songs),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 280),
+                      child: _searchField(playlist),
+                    ),
+                  ),
+                ),
+                if (_tab == _Tab.songs) _sortMenu(app),
+              ],
+            ),
+          ),
+        ] else
+          const SizedBox(height: 8),
+        if (library.scanning)
+          LinearProgressIndicator(
+            minHeight: 2,
+            backgroundColor: Colors.transparent,
+            value: library.total == 0 ? null : library.scanned / library.total,
+          ),
+      ],
+    );
+  }
+
+  Widget _importButton(BuildContext context, AppModel app) => ListenableBuilder(
+    listenable: app.importer,
+    builder: (_, _) => IconButton(
+      tooltip: app.importer.running
+          ? 'Importing from YouTube…'
+          : 'Import a YouTube playlist',
+      iconSize: 22,
+      onPressed: () => showImport(context),
+      icon: app.importer.running
+          ? SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                value: app.importer.total == 0 ? null : app.importer.progress,
+              ),
+            )
+          : const Icon(Icons.download_rounded),
+    ),
+  );
+
+  Widget _sortMenu(AppModel app) => PopupMenuButton<SortBy>(
+    tooltip: 'Sort',
+    icon: const Icon(Icons.sort_rounded),
+    onSelected: app.setSort,
+    itemBuilder: (_) => [
+      for (final (by, label) in const [
+        (SortBy.title, 'Title'),
+        (SortBy.artist, 'Artist'),
+        (SortBy.album, 'Album'),
+        (SortBy.newest, 'Newest files first'),
+      ])
+        CheckedPopupMenuItem(
+          value: by,
+          checked: by == app.sort.value,
+          child: Text(label),
+        ),
+    ],
+  );
+
+  Widget _libraryMenu(BuildContext context, AppModel app) =>
+      PopupMenuButton<VoidCallback>(
+        tooltip: 'Library and settings',
+        icon: const Icon(Icons.settings_rounded, size: 22),
+        onSelected: (f) => f(),
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: app.refresh,
+            child: const Text('Refresh library'),
+          ),
+          PopupMenuItem(
+            value: () => app.refresh(force: true),
+            child: const Text('Force refresh (reread every file)'),
+          ),
+          const PopupMenuDivider(height: 8),
+          if (platform.canShowFolders)
+            PopupMenuItem(
+              value: app.openMusicFolder,
+              child: const Text('Open music folder'),
+            ),
+          PopupMenuItem(
+            value: () => chooseMusicFolder(context),
+            child: const Text('Change music folder…'),
+          ),
+          const PopupMenuDivider(height: 8),
+          PopupMenuItem(
+            value: () => showSettings(context),
+            child: const Text('Settings…'),
+          ),
+        ],
+      );
+
+  Widget _searchField(Playlist? playlist) => TextField(
+    controller: _search,
+    focusNode: _searchFocus,
+    onChanged: (_) => setState(() {}),
+    style: const TextStyle(fontSize: 14),
+    decoration: InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: Grays.hover,
+      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+      border: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(24)),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(24)),
+        borderSide: BorderSide(color: Grays.faint),
+      ),
+      prefixIcon: const Icon(
+        Icons.search_rounded,
+        size: 20,
+        color: Grays.faint,
+      ),
+      hintText: playlist == null ? 'Search songs' : 'Search playlist',
+      hintStyle: const TextStyle(color: Grays.faint),
+      suffixIcon: _search.text.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Clear search',
+              iconSize: 18,
+              onPressed: () => setState(_search.clear),
+              icon: const Icon(Icons.close_rounded),
+            ),
+    ),
+  );
+
+  Widget _playlistMenu(
+    BuildContext context,
+    AppModel app,
+    Playlist p,
+    List<Song> songs,
+  ) => PopupMenuButton<VoidCallback>(
+    tooltip: 'Playlist options',
+    icon: const Icon(Icons.more_horiz_rounded),
+    onSelected: (f) => f(),
+    itemBuilder: (_) => [
+      PopupMenuItem(
+        enabled: songs.isNotEmpty,
+        value: () => app.player.addToQueue(songs),
+        child: const Text('Add playlist to queue'),
+      ),
+      PopupMenuItem(
+        value: () async {
+          final name = await askPlaylistName(context, renaming: p);
+          if (name != null &&
+              name != p.name &&
+              app.tryEdit(() => app.playlists.rename(p, name))) {
+            _go(_Tab.playlists, name);
+          }
+        },
+        child: const Text('Rename…'),
+      ),
+      PopupMenuItem(
+        value: () => _delete(context, p),
+        child: const Text('Delete…'),
+      ),
+    ],
+  );
+
+  List<Song> _filtered(AppModel app) {
+    final all = app.library.songs, by = app.sort.value;
+    if (!identical(all, _sortedFrom) || by != _sortedBy) {
+      _sorted = sortSongs(all, by);
+      _sortedFrom = all;
+      _sortedBy = by;
+    }
+    final words = searchWords(_search.text);
+    if (words.isEmpty) return _sorted;
+    return [
+      for (final s in _sorted)
+        if (matches(s, words)) s,
+    ];
+  }
+
+  Widget _content(
+    BuildContext context,
+    Playlist? playlist, {
+    bool narrow = false,
+  }) {
+    final app = AppScope.of(context);
+    switch (_tab) {
+      case _Tab.queue:
+        return const QueuePage();
+      case _Tab.songs:
+        final songs = _filtered(app);
+        return SongList(
+          key: const ValueKey('songs'),
+          rows: [for (var i = 0; i < songs.length; i++) SongRow(songs[i], i)],
+          empty: Text(
+            _search.text.isNotEmpty
+                ? 'No songs match your search.'
+                : app.library.scanning
+                ? 'Reading your music folder…'
+                : 'No songs found in ${app.library.root}',
+          ),
+        );
+      case _Tab.playlists:
+        if (playlist == null) {
+          return narrow
+              ? ListView(
+                  padding: const EdgeInsets.all(8),
+                  children: _playlistTiles(context),
+                )
+              : const Center(child: Text('Choose a playlist.'));
+        }
+        final words = searchWords(_search.text);
+        final rows = <SongRow>[];
+        for (var i = 0; i < playlist.entries.length; i++) {
+          final e = playlist.entries[i], song = app.library.find(e.path);
+          if (song == null) {
+            final label = fold('${e.label} ${e.path}');
+            if (words.every(label.contains)) rows.add(SongRow.missing(e, i));
+          } else if (matches(song, words)) {
+            rows.add(SongRow(song, i));
+          }
+        }
+        return SongList(
+          key: ValueKey('playlist ${playlist.name}'),
+          rows: rows,
+          playlist: playlist,
+          reorderable: words.isEmpty,
+          empty: Text(
+            words.isEmpty
+                ? 'Nothing here yet. Use a song\'s menu to add it.'
+                : 'No songs match your search.',
+          ),
+        );
+    }
+  }
+}
+
+class _SideItem extends StatelessWidget {
+  final IconData? icon;
+  final String label;
+  final String? detail;
+  final bool selected, highlighted;
+  final VoidCallback onTap;
+  final void Function(Offset)? onMenu;
+  const _SideItem({
+    this.icon,
+    required this.label,
+    this.detail,
+    required this.selected,
+    required this.onTap,
+    this.highlighted = false,
+    this.onMenu,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? Colors.white : Grays.faint;
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      selected: selected,
+      child: Material(
+        color: selected ? Grays.raised : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: highlighted
+              ? BorderSide(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 2,
+                )
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onMenu == null
+              ? null
+              : () {
+                  final box = context.findRenderObject()! as RenderBox;
+                  onMenu!(box.localToGlobal(box.size.center(Offset.zero)));
+                },
+          onSecondaryTapUp: onMenu == null
+              ? null
+              : (d) => onMenu!(d.globalPosition),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 22, color: color),
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyLarge!.copyWith(
+                          color: icon == null ? Grays.text : color,
+                          fontWeight: icon == null ? null : FontWeight.w600,
+                        ),
+                      ),
+                      if (detail != null)
+                        Text(
+                          detail!,
+                          style: text.bodyMedium!.copyWith(color: Grays.faint),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Edits a playlist's name right where it is listed. Enter or clicking away
+/// saves, Escape cancels.
+class _RenameField extends StatefulWidget {
+  final Playlist playlist;
+
+  /// Gets null when cancelled; returns a problem with the name, if any.
+  final String? Function(String? name) onDone;
+  const _RenameField({super.key, required this.playlist, required this.onDone});
+
+  @override
+  State<_RenameField> createState() => _RenameFieldState();
+}
+
+class _RenameFieldState extends State<_RenameField> {
+  late final _text = TextEditingController(text: widget.playlist.name)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.playlist.name.length,
+    );
+  final _focus = FocusNode();
+  String? _error;
+  bool _finished = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _finish(cancelIfInvalid: true);
+    });
+    // Autofocus would give way to whatever was focused before the menu opened.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _finish({bool cancelIfInvalid = false}) {
+    if (_finished || !mounted) return;
+    final problem = widget.onDone(_text.text.trim());
+    if (problem == null) {
+      _finished = true;
+    } else if (cancelIfInvalid) {
+      _cancel();
+    } else {
+      setState(() => _error = problem);
+      _focus.requestFocus();
+    }
+  }
+
+  void _cancel() {
+    _finished = true;
+    widget.onDone(null);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancel},
+      child: TextField(
+        controller: _text,
+        focusNode: _focus,
+        onEditingComplete: _finish,
+        style: Theme.of(context).textTheme.bodyLarge,
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: Grays.hover,
+          errorText: _error,
+          errorMaxLines: 2,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 11,
+            vertical: 12,
+          ),
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    ),
+  );
+}

@@ -1,0 +1,374 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import 'files.dart';
+import 'library.dart';
+import 'song.dart';
+
+/// One line of a playlist. It stays in the file even while its song is absent
+/// from this device.
+class PlaylistEntry {
+  /// Relative to the music folder, or a URL that is kept but never opened.
+  final String path;
+
+  /// "Artist - Title" as stored in the file; shown when the song is missing.
+  final String label;
+  final int seconds;
+  PlaylistEntry(this.path, {this.label = '', this.seconds = -1});
+
+  PlaylistEntry.of(Song s)
+    : path = s.path,
+      label = s.artist.isEmpty ? s.title : '${s.artist} - ${s.title}',
+      seconds = s.durationMs > 0 ? (s.durationMs / 1000).round() : -1;
+}
+
+class Playlist {
+  final String name;
+  final File file;
+  final List<PlaylistEntry> entries;
+  Playlist(this.name, this.file, this.entries);
+}
+
+/// A second version of a playlist that Syncthing created because two devices
+/// changed it at the same time.
+class PlaylistConflict {
+  final String name;
+  final File file;
+  final List<PlaylistEntry> entries;
+  PlaylistConflict(this.name, this.file, this.entries);
+}
+
+final _conflictName = RegExp(
+  r'^(.+)\.sync-conflict-\d{8}-\d{6}(?:-[A-Z0-9]+)?$',
+);
+
+List<PlaylistEntry> parseM3u(String text, String root) {
+  final entries = <PlaylistEntry>[];
+  final base = root.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+  var label = '', seconds = -1;
+  if (text.startsWith('\ufeff')) text = text.substring(1);
+  for (final raw in text.split(RegExp(r'\r\n|\r|\n'))) {
+    final line = raw.trimRight();
+    if (line.trim().isEmpty) continue;
+    if (line.startsWith('#')) {
+      final m = RegExp(r'^#EXTINF:\s*(-?\d+)[^,]*,(.*)$').firstMatch(line);
+      if (m != null) {
+        seconds = int.parse(m.group(1)!);
+        label = m.group(2)!.trim();
+      }
+      continue;
+    }
+    entries.add(
+      PlaylistEntry(_resolve(line, base), label: label, seconds: seconds),
+    );
+    label = '';
+    seconds = -1;
+  }
+  return entries;
+}
+
+/// Turns a path written relative to the playlist folder into one relative to
+/// the music folder.
+String _resolve(String line, String base) {
+  if (line.contains('://')) return line;
+  var p = line.replaceAll('\\', '/');
+  if (p.toLowerCase().startsWith('${base.toLowerCase()}/')) {
+    return p.substring(base.length + 1);
+  }
+  if (p.startsWith('/') || RegExp(r'^[A-Za-z]:/').hasMatch(p)) return p;
+  final parts = [playlistFolder];
+  for (final part in p.split('/')) {
+    if (part.isEmpty || part == '.') continue;
+    if (part == '..' && parts.isNotEmpty && parts.last != '..') {
+      parts.removeLast();
+    } else {
+      parts.add(part);
+    }
+  }
+  return parts.join('/');
+}
+
+String formatM3u(List<PlaylistEntry> entries) {
+  final out = StringBuffer('#EXTM3U\n');
+  for (final e in entries) {
+    if (e.label.isNotEmpty || e.seconds >= 0) {
+      final label = e.label.replaceAll(RegExp(r'[\r\n]+'), ' ');
+      out.write('#EXTINF:${e.seconds},$label\n');
+    }
+    final fixed =
+        e.path.contains('://') ||
+        e.path.startsWith('/') ||
+        RegExp(r'^[A-Za-z]:/').hasMatch(e.path);
+    out.write('${fixed ? '' : '../'}${e.path}\n');
+  }
+  return out.toString();
+}
+
+/// Explains why [name] can't be a file name on all three systems, or null.
+String? playlistNameProblem(String name) {
+  if (name.isEmpty) return 'Enter a name';
+  if (name.length > 100) return 'That name is too long';
+  if (RegExp(r'[<>:"/\\|?*\x00-\x1f]').hasMatch(name)) {
+    return 'Can\'t contain < > : " / \\ | ? *';
+  }
+  if (name.startsWith('.') || name.endsWith('.')) {
+    return 'Can\'t start or end with a dot';
+  }
+  if (RegExp(
+        r'^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$',
+        caseSensitive: false,
+      ).hasMatch(name) ||
+      name.contains('.sync-conflict-')) {
+    return 'That name is reserved';
+  }
+  return null;
+}
+
+/// Playlists as plain .m3u8 files, one each, inside the music folder.
+class PlaylistStore extends ChangeNotifier {
+  String? _root;
+  Directory? _dir;
+  StreamSubscription<FileSystemEvent>? _watch;
+  Timer? _debounce;
+
+  List<Playlist> playlists = const [];
+  List<PlaylistConflict> conflicts = const [];
+
+  Playlist? named(String name) =>
+      playlists.where((p) => p.name == name).firstOrNull;
+
+  void open(String root) {
+    _root = root;
+    _dir = Directory(joinPath(root, playlistFolder));
+    _watch?.cancel();
+    _watch = null;
+    reload();
+  }
+
+  void _startWatching() {
+    if (_watch != null || !_dir!.existsSync()) return;
+    try {
+      _watch = _dir!.watch().listen(
+        (_) {
+          _debounce?.cancel();
+          _debounce = Timer(const Duration(milliseconds: 400), reload);
+        },
+        onError: (_) => _watch = null,
+        onDone: () => _watch = null,
+      );
+    } on FileSystemException {
+      // Not supported here; playlists still reload when the app is reopened.
+    }
+  }
+
+  void reload() {
+    final dir = _dir;
+    if (dir == null) return;
+    final lists = <Playlist>[], clashes = <PlaylistConflict>[];
+    if (dir.existsSync()) {
+      final List<FileSystemEntity> found;
+      try {
+        found = dir.listSync(followLinks: false);
+      } on FileSystemException {
+        return; // Keep showing what we have.
+      }
+      for (final f in found.whereType<File>()) {
+        final fileName = f.path.replaceAll('\\', '/').split('/').last;
+        final ext = fileName.split('.').last.toLowerCase();
+        if (fileName.startsWith('.') || ext != 'm3u8' && ext != 'm3u') continue;
+        final stem = baseTitle(fileName);
+        final List<PlaylistEntry> entries;
+        try {
+          entries = _read(f);
+        } on FileSystemException {
+          // Being replaced by a sync right now: keep the old copy for now.
+          lists.addAll(playlists.where((p) => p.name == stem));
+          continue;
+        }
+        final clash = _conflictName.firstMatch(stem);
+        if (clash != null) {
+          clashes.add(PlaylistConflict(clash.group(1)!, f, entries));
+        } else if (!lists.any((p) => p.name == stem)) {
+          lists.add(Playlist(stem, f, entries));
+        }
+      }
+    }
+    lists.sort((a, b) => fold(a.name).compareTo(fold(b.name)));
+    playlists = lists;
+    conflicts = clashes;
+    _startWatching();
+    notifyListeners();
+  }
+
+  List<PlaylistEntry> _read(File f) {
+    final bytes = f.readAsBytesSync();
+    String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException {
+      text = latin1.decode(bytes); // Common in old .m3u files.
+    }
+    return parseM3u(text, _root!);
+  }
+
+  void _write(File file, List<PlaylistEntry> entries) =>
+      writeAtomically(file, formatM3u(entries));
+
+  String? nameProblem(String name, {Playlist? renaming}) =>
+      playlistNameProblem(name) ??
+      (playlists.any(
+            (p) =>
+                p.name != renaming?.name &&
+                p.name.toLowerCase() == name.toLowerCase(),
+          )
+          ? 'You already have a playlist with that name'
+          : null);
+
+  File _fileFor(String name) => File(joinPath(_dir!.path, '$name.m3u8'));
+
+  Playlist create(String name, [List<Song> songs = const []]) {
+    _write(_fileFor(name), [for (final s in songs) PlaylistEntry.of(s)]);
+    reload();
+    return named(name)!;
+  }
+
+  void rename(Playlist p, String name) {
+    final ext = p.file.path.split('.').last;
+    p.file.renameSync(joinPath(_dir!.path, '$name.$ext'));
+    reload();
+  }
+
+  void delete(Playlist p) {
+    p.file.deleteSync();
+    reload();
+  }
+
+  /// Applies [change] to what is on disk now, not to what was last shown, so
+  /// an edit that just arrived from another device isn't overwritten.
+  void _edit(Playlist p, void Function(List<PlaylistEntry>) change) {
+    final entries = p.file.existsSync() ? _read(p.file) : [...p.entries];
+    change(entries);
+    _write(p.file, entries);
+    reload();
+  }
+
+  void add(Playlist p, List<Song> songs) => _edit(
+    p,
+    (list) => list.addAll([for (final s in songs) PlaylistEntry.of(s)]),
+  );
+
+  /// Removes the entries at [indexes] of [p] as shown on screen.
+  void removeAt(Playlist p, Set<int> indexes) {
+    final targets = [for (final i in indexes) _key(p.entries, i)];
+    _edit(p, (list) {
+      final drop = {for (final t in targets) _locate(list, t)};
+      for (var i = list.length - 1; i >= 0; i--) {
+        if (drop.contains(i)) list.removeAt(i);
+      }
+    });
+  }
+
+  /// Moves an entry; [to] is its index once it has been taken out.
+  void move(Playlist p, int from, int to) {
+    final target = _key(p.entries, from);
+    _edit(p, (list) {
+      final i = _locate(list, target);
+      if (i < 0) return;
+      final e = list.removeAt(i);
+      list.insert(to.clamp(0, list.length), e);
+    });
+  }
+
+  /// Moves entries so that they sit together in front of the one at [before],
+  /// or at the end if [before] is the length of the list.
+  void moveBefore(Playlist p, Set<int> indexes, int before) {
+    final moving = [
+      for (final i in indexes.toList()..sort()) _key(p.entries, i),
+    ];
+    var at = before;
+    while (indexes.contains(at)) {
+      at++;
+    }
+    final anchor = at < p.entries.length ? _key(p.entries, at) : null;
+    _edit(p, (list) {
+      final from = {for (final m in moving) _locate(list, m)}
+          .where((i) => i >= 0)
+          .toList();
+      final target = anchor == null ? -1 : _locate(list, anchor);
+      final to = target < 0 ? list.length : target;
+      final taken = [for (final i in from) list[i]];
+      for (final i in from.toList()..sort((a, b) => b - a)) {
+        list.removeAt(i);
+      }
+      list.insertAll(to - from.where((i) => i < to).length, taken);
+    });
+  }
+
+  /// Adds the songs a playlist doesn't have yet, creating it if necessary.
+  void addMissing(String wantedName, List<Song> songs) {
+    var name = wantedName
+        .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r'^[.\s]+|[.\s]+$'), '');
+    if (name.length > 100) name = name.substring(0, 100).trim();
+    if (playlistNameProblem(name) != null) name = 'Imported playlist';
+    final existing = playlists
+        .where((p) => p.name.toLowerCase() == name.toLowerCase())
+        .firstOrNull;
+    if (existing == null) {
+      create(name, songs);
+      return;
+    }
+    final have = {for (final e in existing.entries) e.path};
+    final extra = songs.where((s) => have.add(s.path)).toList();
+    if (extra.isNotEmpty) add(existing, extra);
+  }
+
+  // An entry is identified by its path plus which repeat of that path it is.
+  static (String, int) _key(List<PlaylistEntry> list, int index) => (
+    list[index].path,
+    list.take(index).where((e) => e.path == list[index].path).length,
+  );
+
+  static int _locate(List<PlaylistEntry> list, (String, int) key) {
+    var nth = 0;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].path == key.$1 && nth++ == key.$2) return i;
+    }
+    return -1;
+  }
+
+  void resolveKeepCurrent(PlaylistConflict c) {
+    if (named(c.name) == null) return resolveUseOther(c);
+    c.file.deleteSync();
+    reload();
+  }
+
+  void resolveUseOther(PlaylistConflict c) {
+    _write(named(c.name)?.file ?? _fileFor(c.name), _read(c.file));
+    c.file.deleteSync();
+    reload();
+  }
+
+  /// Keeps the current order and appends songs only the other version has.
+  void resolveMerge(PlaylistConflict c) {
+    final current = named(c.name);
+    if (current == null) return resolveUseOther(c);
+    final merged = _read(current.file);
+    final have = {for (final e in merged) e.path};
+    merged.addAll(_read(c.file).where((e) => have.add(e.path)));
+    _write(current.file, merged);
+    c.file.deleteSync();
+    reload();
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    _debounce?.cancel();
+    super.dispose();
+  }
+}

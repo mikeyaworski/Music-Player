@@ -1,0 +1,147 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../app_model.dart';
+import '../core/song.dart';
+
+class QueuePage extends StatelessWidget {
+  const QueuePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context), player = app.player;
+    return ListenableBuilder(
+      listenable: Listenable.merge([player, app.library]),
+      builder: (context, _) {
+        final queue = player.queue;
+        if (!player.hasSong && queue.queued.isEmpty) {
+          return const Center(
+            child: Text('Play a song, or add some to the queue.'),
+          );
+        }
+        return CustomScrollView(
+          slivers: [
+            if (player.current case final song?) ...[
+              _header(context, 'Now playing'),
+              SliverToBoxAdapter(child: _Tile(path: song.path, current: true)),
+            ],
+            if (queue.queued.isNotEmpty) ...[
+              _header(
+                context,
+                'Next in queue',
+                action: TextButton(
+                  onPressed: player.clearQueued,
+                  child: const Text('Clear'),
+                ),
+              ),
+              SliverReorderableList(
+                itemCount: queue.queued.length,
+                itemExtent: 56,
+                itemBuilder: (_, i) => _Tile(
+                  key: ValueKey('q$i'),
+                  index: i,
+                  path: queue.queued[i],
+                  onTap: () => player.jumpToQueued(i),
+                  onRemove: () => player.removeQueued(i),
+                ),
+                onReorderItem: player.moveQueued,
+              ),
+            ],
+            if (queue.upNextCount > 0) ...[
+              _header(context, 'Next up'),
+              SliverReorderableList(
+                itemCount: queue.upNextCount,
+                itemExtent: 56,
+                itemBuilder: (_, i) => _Tile(
+                  key: ValueKey('n$i'),
+                  index: i,
+                  path: queue.upNextAt(i),
+                  onTap: () => player.jumpToUpNext(i),
+                  onRemove: () => player.removeUpNext(i),
+                ),
+                onReorderItem: player.moveUpNext,
+              ),
+            ],
+            const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _header(BuildContext context, String text, {Widget? action}) =>
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  text,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              ?action,
+            ],
+          ),
+        ),
+      );
+}
+
+class _Tile extends StatelessWidget {
+  final String path;
+  final bool current;
+  final int index;
+  final VoidCallback? onTap, onRemove;
+  const _Tile({
+    super.key,
+    required this.path,
+    this.current = false,
+    this.index = 0,
+    this.onTap,
+    this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final song = AppScope.of(context).library.find(path);
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        dense: true,
+        selected: current,
+        enabled: song != null,
+        title: Text(
+          song?.title ?? baseTitle(path),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          song?.subtitle ?? 'Not on this device',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        onTap: onTap,
+        contentPadding: const EdgeInsets.only(left: 16, right: 8),
+        trailing: onRemove == null
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Remove',
+                    onPressed: onRemove,
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Icon(Icons.drag_handle, size: 20),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}

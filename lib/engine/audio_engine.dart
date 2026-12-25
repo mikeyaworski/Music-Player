@@ -1,0 +1,80 @@
+/// What an engine needs to know about a song. [id] is the library path.
+class Track {
+  final String id, file, title, artist, album;
+
+  /// Volume change that brings the song to the common loudness.
+  final double gainDb;
+  const Track(
+    this.id,
+    this.file,
+    this.title,
+    this.artist,
+    this.album,
+    this.gainDb,
+  );
+}
+
+sealed class EngineEvent {}
+
+/// The song ended and the engine moved on to the preloaded one by itself.
+class Advanced extends EngineEvent {
+  final String id;
+  Advanced(this.id);
+}
+
+/// The song ended and nothing was preloaded.
+class Completed extends EngineEvent {}
+
+/// A song couldn't be played. [Advanced] or [Completed] always follows.
+class PlaybackFailed extends EngineEvent {}
+
+class PlayingChanged extends EngineEvent {
+  final bool playing;
+  PlayingChanged(this.playing);
+}
+
+class PositionChanged extends EngineEvent {
+  final int ms;
+  PositionChanged(this.ms);
+}
+
+class DurationChanged extends EngineEvent {
+  final int ms;
+  DurationChanged(this.ms);
+}
+
+/// Next or previous was pressed on a headset, keyboard or lock screen.
+class SkipPressed extends EngineEvent {
+  final bool forward;
+  SkipPressed(this.forward);
+}
+
+/// The play/pause key, which has to work even when nothing is loaded.
+class TogglePressed extends EngineEvent {}
+
+/// Plays one song and preloads the next, so the change-over is gapless.
+abstract class AudioEngine {
+  void Function(EngineEvent) onEvent = (_) {};
+  void open(Track track, {required bool play, int startMs = 0});
+  void setNext(Track? track);
+  void play();
+  void pause();
+  void seek(int ms);
+
+  /// Changes the [Track.gainDb] of the song that is playing.
+  void setGain(double db);
+
+  /// 0 to 100.
+  void setVolume(double volume) {}
+  void dispose() {}
+}
+
+/// How loud a file is: perceived loudness in LUFS (EBU R128, as streaming
+/// services use) and the highest sample, in dB below full scale.
+typedef LoudnessReading = ({double lufs, double peakDb});
+
+/// Decodes files faster than real time to measure them.
+abstract class LoudnessMeter {
+  /// Null if the file can't be decoded.
+  Future<LoudnessReading?> measure(String file);
+}

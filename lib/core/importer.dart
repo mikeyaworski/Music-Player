@@ -1,0 +1,343 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import 'files.dart';
+
+/// Turns a pasted link into a clean playlist address. Throws an
+/// [ImportProblem] that explains what's wrong with it.
+String youtubePlaylistUrl(String input) {
+  final uri = Uri.tryParse(input.trim());
+  final host = uri?.host.toLowerCase() ?? '';
+  if (host.endsWith('spotify.com') || input.trim().startsWith('spotify:')) {
+    throw const ImportProblem(
+      'Spotify playlists can\'t be imported, because their songs can\'t be '
+      'downloaded. Paste a YouTube playlist link instead.',
+    );
+  }
+  final isYoutube =
+      host == 'youtu.be' ||
+      host == 'youtube.com' ||
+      host.endsWith('.youtube.com');
+  final id = uri?.queryParameters['list'] ?? '';
+  if (!isYoutube || !RegExp(r'^[A-Za-z0-9_-]{2,}$').hasMatch(id)) {
+    throw const ImportProblem(
+      'That isn\'t a YouTube playlist link. It should contain "list=".',
+    );
+  }
+  return 'https://www.youtube.com/playlist?list=$id';
+}
+
+/// The YouTube ID at the end of a file name, as in "Artist - Title [ID].m4a".
+String? youtubeIdOf(String path) =>
+    RegExp(r'\[([A-Za-z0-9_-]{11})\]\.\w+$').firstMatch(path)?.group(1);
+
+class ImportProblem implements Exception {
+  final String message;
+  const ImportProblem(this.message);
+}
+
+/// Tags and file name for a video, worked out from what yt-dlp knows about it.
+class VideoTags {
+  final String id, title, artist, album, albumArtist, year, track, genre;
+  VideoTags._(
+    this.id,
+    this.title,
+    this.artist,
+    this.album,
+    this.albumArtist,
+    this.year,
+    this.track,
+    this.genre,
+  );
+
+  factory VideoTags(Map<String, dynamic> info) {
+    String text(String key) {
+      final v = info[key];
+      final s = v is List ? v.join(', ') : '${v ?? ''}';
+      return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    }
+
+    var title = cleanTitle(text('track'));
+    var artist = text('artists').isNotEmpty ? text('artists') : text('artist');
+    if (title.isEmpty) {
+      title = cleanTitle(text('title'));
+      // Most uploads that lack song details are named "Artist - Title".
+      final split = RegExp(r'^(.+?)\s+[-–—]\s+(.+)$').firstMatch(title);
+      if (split != null) {
+        if (artist.isEmpty) artist = split.group(1)!;
+        title = split.group(2)!;
+      }
+    }
+    if (artist.isEmpty) {
+      // "Artist - Topic" channels are YouTube's own, one per artist.
+      final channel = text('channel').isEmpty
+          ? text('uploader')
+          : text('channel');
+      final topic = RegExp(r'^(.+) - Topic$').firstMatch(channel);
+      if (topic != null) artist = topic.group(1)!;
+    }
+    return VideoTags._(
+      text('id'),
+      title,
+      artist,
+      text('album'),
+      text('album_artists').isNotEmpty
+          ? text('album_artists')
+          : text('album_artist'),
+      text('release_year'),
+      text('track_number'),
+      text('genres').isNotEmpty ? text('genres') : text('genre'),
+    );
+  }
+
+  /// Drops notes such as "(Official Video)", but keeps "(Live)" or "(Remix)",
+  /// which say which version it is.
+  static String cleanTitle(String s) {
+    final noise = RegExp(
+      r'\s*[(\[]\s*(?:the\s+)?(?:official\s*)?'
+      r'(?:(?:music|lyrics?|hd|hq|4k)\s*)*'
+      r'(?:video|audio|visuali[sz]er|lyrics?|clip|hd|hq|4k|official)'
+      r'(?:\s*(?:video|hd|hq|4k))*\s*[)\]]',
+      caseSensitive: false,
+    );
+    final cleaned = s
+        .replaceAll(noise, '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return cleaned.isEmpty ? s : cleaned;
+  }
+
+  /// Without characters that Windows or Android don't allow in names.
+  String get fileName {
+    var name = artist.isEmpty ? title : '$artist - $title';
+    const swaps = {'"': "'", ':': ' -', '/': ', ', '\\': ', ', '|': '-'};
+    swaps.forEach((from, to) => name = name.replaceAll(from, to));
+    name = name
+        .replaceAll(RegExp(r'[<>?*\x00-\x1f]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(' ,', ',')
+        .replaceAll(RegExp(r'^[.\s]+'), '');
+    if (name.length > 140) name = name.substring(0, 140);
+    name = name.trim();
+    return '${name.isEmpty ? 'Untitled' : name} [$id].m4a';
+  }
+
+  List<String> get ffmpegArgs => [
+    for (final MapEntry(:key, :value) in {
+      'title': title,
+      'artist': artist,
+      'album': album,
+      'album_artist': albumArtist,
+      'date': year,
+      'track': track,
+      'genre': genre,
+      'comment': 'https://www.youtube.com/watch?v=$id',
+    }.entries)
+      if (value.isNotEmpty) ...['-metadata', '$key=$value'],
+  ];
+}
+
+/// Downloads the songs of a YouTube playlist that aren't in the library yet,
+/// with the yt-dlp and ffmpeg installed on this computer. This app itself
+/// never connects to the internet.
+class PlaylistImport extends ChangeNotifier {
+  bool running = false, _cancelled = false;
+  String status = '', playlistName = '';
+  String? problem;
+  int done = 0, total = 0;
+  double fraction = 0;
+  final List<String> failures = [];
+  int added = 0, alreadyHere = 0;
+
+  /// YouTube IDs in playlist order.
+  List<String> ids = const [];
+  Process? _process;
+
+  double get progress => total == 0 ? 0 : (done + fraction) / total;
+
+  /// Returns true if it ran to the end. [have] holds the IDs already there.
+  Future<bool> run(String link, String folder, Set<String> have) async {
+    if (running) return false;
+    running = true;
+    _cancelled = false;
+    problem = null;
+    failures.clear();
+    playlistName = '';
+    ids = const [];
+    done = total = added = alreadyHere = 0;
+    fraction = 0;
+    status = 'Reading the playlist…';
+    notifyListeners();
+    Directory? temp;
+    try {
+      final url = youtubePlaylistUrl(link);
+      temp = Directory.systemTemp.createTempSync('music-player-import');
+      await _need('yt-dlp', ['--version'], temp);
+      await _need('ffmpeg', ['-version'], temp);
+
+      final listing = await _run('yt-dlp', [
+        '--ignore-config', '--flat-playlist', '--dump-single-json', //
+        '--no-warnings', '--encoding', 'utf-8', '--', url,
+      ], temp);
+      if (_cancelled) return false;
+      if (listing.code != 0) throw ImportProblem(_reason(listing.errors));
+      final list = jsonDecode(listing.output) as Map<String, dynamic>;
+      playlistName = '${list['title'] ?? ''}'.trim();
+      final entries = [
+        for (final e in list['entries'] as List)
+          if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch('${e['id']}'))
+            (id: '${e['id']}', title: '${e['title'] ?? e['id']}'),
+      ];
+      ids = {for (final e in entries) e.id}.toList();
+      if (ids.isEmpty) {
+        throw const ImportProblem(
+          'No videos were found in that playlist. It may be empty or private.',
+        );
+      }
+      final titles = {for (final e in entries) e.id: e.title};
+      final missing = ids.where((id) => !have.contains(id)).toList();
+      alreadyHere = ids.length - missing.length;
+      total = missing.length;
+
+      for (final id in missing) {
+        if (_cancelled) return false;
+        status = titles[id]!;
+        fraction = 0;
+        notifyListeners();
+        try {
+          await _download(id, folder, temp);
+          if (!_cancelled) added++;
+        } on ImportProblem catch (e) {
+          if (!_cancelled) failures.add('${titles[id]}: ${e.message}');
+        }
+        done++;
+      }
+      return !_cancelled;
+    } on ImportProblem catch (e) {
+      if (!_cancelled) problem = e.message;
+      return false;
+    } on FormatException {
+      problem = 'yt-dlp gave an answer that couldn\'t be read.';
+      return false;
+    } on FileSystemException catch (e) {
+      problem = 'Couldn\'t save a file: ${e.osError?.message ?? e.message}';
+      return false;
+    } finally {
+      try {
+        temp?.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows cleans its temporary folder up itself.
+      }
+      running = false;
+      _process = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _download(String id, String folder, Directory temp) async {
+    final got = await _run(
+      'yt-dlp',
+      [
+        '--ignore-config', '--no-playlist', '--no-warnings', //
+        // AAC plays on every device, and YouTube has it ready-made, so there
+        // is normally no conversion and no loss of quality.
+        '-f', 'bestaudio[ext=m4a]/bestaudio', '-x', '--audio-format', 'm4a',
+        '--write-info-json', '--no-mtime', '--encoding', 'utf-8',
+        '--newline', '--progress', '--progress-template',
+        'download:%(progress._percent_str)s',
+        '-o', '%(id)s.%(ext)s', '--',
+        'https://www.youtube.com/watch?v=$id',
+      ],
+      temp,
+      onLine: (line) {
+        final p = RegExp(r'^\s*([\d.]+)%').firstMatch(line);
+        if (p == null) return;
+        fraction = double.parse(p.group(1)!) / 100;
+        notifyListeners();
+      },
+    );
+    final audio = File('${temp.path}/$id.m4a');
+    final info = File('${temp.path}/$id.info.json');
+    if (_cancelled) return;
+    if (got.code != 0 || !audio.existsSync() || !info.existsSync()) {
+      throw ImportProblem(_reason(got.errors));
+    }
+    final tags = VideoTags(
+      jsonDecode(info.readAsStringSync()) as Map<String, dynamic>,
+    );
+    final tagged = File('${temp.path}/tagged-$id.m4a');
+    final r = await _run('ffmpeg', [
+      '-nostdin', '-v', 'error', '-y', '-i', audio.path, //
+      '-map', '0:a:0', '-c', 'copy', '-map_metadata', '-1',
+      '-map_chapters', '-1', ...tags.ffmpegArgs,
+      '-movflags', '+faststart', tagged.path,
+    ], temp);
+    if (_cancelled) return;
+    if (r.code != 0) throw ImportProblem(_reason(r.errors));
+    // Copy, then rename, so Syncthing never picks up half a song.
+    final part = File(joinPath(folder, '.syncthing.player-$id.tmp'));
+    tagged.copySync(part.path);
+    part.renameSync(joinPath(folder, tags.fileName));
+    for (final f in [audio, info, tagged]) {
+      f.deleteSync();
+    }
+  }
+
+  Future<void> _need(String tool, List<String> args, Directory dir) async {
+    try {
+      final r = await _run(tool, args, dir);
+      if (r.code == 0 || _cancelled) return;
+    } on ProcessException {
+      // Reported below.
+    }
+    throw ImportProblem(
+      '$tool wasn\'t found. Install it and make sure it\'s on your PATH, '
+      'then restart Music Player.',
+    );
+  }
+
+  Future<({int code, String output, String errors})> _run(
+    String tool,
+    List<String> args,
+    Directory dir, {
+    void Function(String line)? onLine,
+  }) async {
+    final p = _process = await Process.start(
+      tool,
+      args,
+      workingDirectory: dir.path,
+    );
+    if (_cancelled) cancel();
+    const decoder = Utf8Decoder(allowMalformed: true);
+    final output = StringBuffer(), errors = StringBuffer();
+    await Future.wait([
+      if (onLine == null)
+        p.stdout.transform(decoder).forEach(output.write)
+      else
+        p.stdout
+            .transform(decoder)
+            .transform(const LineSplitter())
+            .forEach(onLine),
+      p.stderr.transform(decoder).forEach(errors.write),
+    ]);
+    return (code: await p.exitCode, output: '$output', errors: '$errors');
+  }
+
+  static String _reason(String errors) {
+    final lines = errors.split('\n').where((l) => l.contains('ERROR:'));
+    final line = lines.isEmpty ? '' : lines.last.split('ERROR:').last.trim();
+    return line.isEmpty ? 'The download failed.' : line;
+  }
+
+  void cancel() {
+    _cancelled = true;
+    status = 'Stopping…';
+    final pid = _process?.pid;
+    // yt-dlp starts helper processes; /T ends those as well.
+    if (pid != null) Process.run('taskkill', ['/PID', '$pid', '/T', '/F']);
+    notifyListeners();
+  }
+}

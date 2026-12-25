@@ -1,0 +1,283 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'core/files.dart';
+import 'core/importer.dart';
+import 'core/library.dart';
+import 'core/loudness.dart';
+import 'core/playlists.dart';
+import 'core/song.dart';
+import 'platform.dart' as platform;
+import 'player.dart';
+import 'ui/theme.dart';
+
+enum SortBy { title, artist, album, newest }
+
+/// Everything the screens share.
+class AppModel {
+  final Library library;
+  final PlaylistStore playlists;
+  final PlayerController player;
+  final Loudness loudness;
+  final importer = PlaylistImport();
+  final File _settings;
+
+  final ValueNotifier<SortBy> sort = ValueNotifier(SortBy.title);
+  final ValueNotifier<Accent> accent = ValueNotifier(Accent.purple);
+  final ValueNotifier<double> volume = ValueNotifier(100);
+  final messenger = GlobalKey<ScaffoldMessengerState>();
+
+  AppModel(
+    this.library,
+    this.playlists,
+    this.player,
+    this.loudness,
+    String dataDir,
+  ) : _settings = File(joinPath(dataDir, 'settings.json')) {
+    player.onMessage = say;
+    player.addListener(_updateMediaKeys);
+  }
+
+  static Future<AppModel> load() async {
+    final dir = await platform.dataDir();
+    final library = Library(dir);
+    final loudness = Loudness(platform.createLoudnessMeter(), dir)
+      ..absolute = library.absolute;
+    // A plugged-in computer can work ahead through the whole library.
+    if (!Platform.isAndroid) loudness.spare = () => library.songs;
+    final app = AppModel(
+      library,
+      PlaylistStore(),
+      PlayerController(
+        platform.createEngine(),
+        library,
+        dir,
+        loudness: loudness,
+      ),
+      loudness,
+      dir,
+    );
+    await app._restore();
+    return app;
+  }
+
+  Future<void> _restore() async {
+    String? root;
+    try {
+      final j =
+          jsonDecode(_settings.readAsStringSync()) as Map<String, dynamic>;
+      root = j['root'] as String?;
+      sort.value = SortBy.values.byName(j['sort'] as String);
+      volume.value = (j['volume'] as num).toDouble();
+      accent.value = Accent.values.byName(j['accent'] as String);
+      loudness.enabled = j['normalize'] as bool;
+      _ownMediaKeys = j['ownMediaKeys'] as bool;
+    } catch (_) {
+      // First start, or damaged settings: use the defaults.
+    }
+    player.engine.setVolume(volume.value);
+    if (root != null && await platform.hasStorageAccess()) {
+      library.open(root);
+      playlists.open(root);
+      player.restore();
+      refresh(quiet: true);
+    }
+  }
+
+  void _save() => writeAtomically(
+    _settings,
+    jsonEncode({
+      'root': library.root,
+      'sort': sort.value.name,
+      'volume': volume.value,
+      'accent': accent.value.name,
+      'normalize': loudness.enabled,
+      'ownMediaKeys': _ownMediaKeys,
+    }),
+  );
+
+  void setSort(SortBy by) {
+    sort.value = by;
+    _save();
+  }
+
+  void setAccent(Accent a) {
+    accent.value = a;
+    _save();
+  }
+
+  bool _ownMediaKeys = true, _claimed = false;
+  bool get ownMediaKeys => _ownMediaKeys;
+  void setOwnMediaKeys(bool on) {
+    _ownMediaKeys = on;
+    _updateMediaKeys();
+    _save();
+  }
+
+  void _updateMediaKeys() {
+    final claim = _ownMediaKeys && player.hasSong;
+    if (claim != _claimed) platform.claimMediaKeys(_claimed = claim);
+  }
+
+  Future<void> importPlaylist(String link, bool makePlaylist) async {
+    final root = library.root;
+    if (root == null || importer.running) return;
+    Set<String> have() => {for (final s in library.songs) ?youtubeIdOf(s.path)};
+    await library.refresh(); // Files may have been added since the last look.
+    final finished = await importer.run(link, root, have());
+    if (library.root != root) return;
+    await library.refresh();
+    player.libraryChanged();
+    loudness.poke();
+    if (!finished) return;
+    if (makePlaylist && importer.playlistName.isNotEmpty) {
+      final byId = {for (final s in library.songs) ?youtubeIdOf(s.path): s};
+      final songs = [for (final id in importer.ids) ?byId[id]];
+      if (!tryEdit(() => playlists.addMissing(importer.playlistName, songs))) {
+        return;
+      }
+    }
+    say(
+      'Import finished: ${importer.added} downloaded, '
+      '${importer.alreadyHere} already here'
+      '${importer.failures.isEmpty ? '' : ', ${importer.failures.length} failed'}',
+    );
+  }
+
+  void setNormalize(bool on) {
+    loudness.enabled = on;
+    player.normalizationChanged();
+    _save();
+  }
+
+  Future<void> showInFolder(Song song) async {
+    if (!await platform.showInFolder(library.absolute(song))) {
+      say('That file is no longer there. Try refreshing the library.');
+    }
+  }
+
+  Future<void> openMusicFolder() async {
+    if (!await platform.openFolder(library.root!)) {
+      say('Can\'t open the music folder.');
+    }
+  }
+
+  double _beforeMute = 100;
+  void toggleMute() {
+    if (volume.value > 0) {
+      _beforeMute = volume.value;
+      setVolume(0, done: true);
+    } else {
+      setVolume(_beforeMute, done: true);
+    }
+  }
+
+  void setVolume(double v, {bool done = false}) {
+    volume.value = v;
+    player.engine.setVolume(v);
+    if (done) _save();
+  }
+
+  void chooseRoot(String folder) {
+    library.open(folder);
+    playlists.open(folder);
+    player.libraryChanged();
+    _save();
+    refresh();
+  }
+
+  Future<void> refresh({bool force = false, bool quiet = false}) async {
+    try {
+      final r = await library.refresh(force: force);
+      if (r == null) return;
+      player.libraryChanged();
+      loudness.poke();
+      playlists.reload();
+      final changes = [
+        if (r.added > 0) '${r.added} added',
+        if (r.updated > 0) '${r.updated} updated',
+        if (r.removed > 0) '${r.removed} removed',
+        if (r.problems.isNotEmpty) '${r.problems.length} couldn\'t be read',
+      ];
+      if (changes.isNotEmpty) {
+        say('Library refreshed: ${changes.join(', ')}');
+      } else if (!quiet) {
+        say('Library is up to date');
+      }
+    } on FileSystemException {
+      say('Can\'t read the music folder. Your library was left as it was.');
+    }
+  }
+
+  /// Runs a playlist edit and reports a failed write instead of crashing.
+  bool tryEdit(void Function() edit, [String? done]) {
+    try {
+      edit();
+      if (done != null) say(done);
+      return true;
+    } on FileSystemException catch (e) {
+      playlists.reload();
+      say('Couldn\'t save the playlist: ${e.osError?.message ?? e.message}');
+      return false;
+    }
+  }
+
+  void say(String message) {
+    messenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+          width: 360,
+        ),
+      );
+  }
+}
+
+/// Makes the [AppModel] available to every screen.
+class AppScope extends InheritedWidget {
+  final AppModel app;
+  const AppScope({super.key, required this.app, required super.child});
+
+  static AppModel of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<AppScope>()!.app;
+
+  @override
+  bool updateShouldNotify(AppScope old) => app != old.app;
+}
+
+List<Song> sortSongs(List<Song> songs, SortBy by) {
+  int text(String a, String b) =>
+      a.isEmpty == b.isEmpty ? a.compareTo(b) : (a.isEmpty ? 1 : -1);
+  int title(Song a, Song b) => text(a.titleKey, b.titleKey);
+  int album(Song a, Song b) {
+    var c = text(a.albumKey, b.albumKey);
+    if (c == 0) c = a.disc.compareTo(b.disc);
+    if (c == 0) c = a.track.compareTo(b.track);
+    return c == 0 ? title(a, b) : c;
+  }
+
+  return [...songs]..sort(switch (by) {
+    SortBy.title => title,
+    SortBy.artist => (a, b) {
+      final c = text(a.artistKey, b.artistKey);
+      return c == 0 ? album(a, b) : c;
+    },
+    SortBy.album => album,
+    SortBy.newest => (a, b) {
+      final c = b.modifiedMs.compareTo(a.modifiedMs);
+      return c == 0 ? title(a, b) : c;
+    },
+  });
+}
+
+/// True if every word of the folded [query] occurs in the song.
+bool matches(Song song, List<String> words) =>
+    words.every(song.searchText.contains);
+
+List<String> searchWords(String query) =>
+    fold(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();

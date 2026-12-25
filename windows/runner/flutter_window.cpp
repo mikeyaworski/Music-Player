@@ -1,0 +1,165 @@
+#include "flutter_window.h"
+
+#include <flutter/standard_method_codec.h>
+
+#include <optional>
+
+#include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
+
+namespace {
+
+std::wstring ToWide(const std::string& s) {
+  int size = ::MultiByteToWideChar(CP_UTF8, 0, s.data(),
+                                   static_cast<int>(s.size()), nullptr, 0);
+  std::wstring out(size, L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
+                        out.data(), size);
+  return out;
+}
+
+template <typename T>
+T Get(const flutter::EncodableMap& map, const char* key) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return T{};
+  const T* value = std::get_if<T>(&it->second);
+  return value ? *value : T{};
+}
+
+}  // namespace
+
+FlutterWindow::FlutterWindow(const flutter::DartProject& project)
+    : project_(project) {}
+
+FlutterWindow::~FlutterWindow() {}
+
+bool FlutterWindow::OnCreate() {
+  if (!Win32Window::OnCreate()) {
+    return false;
+  }
+
+  RECT frame = GetClientArea();
+
+  // The size here must match the window dimensions to avoid unnecessary surface
+  // creation / destruction in the startup path.
+  flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
+      frame.right - frame.left, frame.bottom - frame.top, project_);
+  // Ensure that basic setup of the controller was successful.
+  if (!flutter_controller_->engine() || !flutter_controller_->view()) {
+    return false;
+  }
+  RegisterPlugins(flutter_controller_->engine());
+  SetUpChannel();
+  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    this->Show();
+  });
+
+  // Flutter can complete the first frame before the "show window" callback is
+  // registered. The following call ensures a frame is pending to ensure the
+  // window is shown. It is a no-op if the first frame hasn't completed yet.
+  flutter_controller_->ForceRedraw();
+
+  return true;
+}
+
+void FlutterWindow::SetUpChannel() {
+  media_controls_ = std::make_unique<MediaControls>(GetHandle());
+  channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "music_player/windows",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "pickFolder") {
+      std::wstring path = PickFolder(GetHandle());
+      if (path.empty()) {
+        result->Success();
+      } else {
+        result->Success(
+            flutter::EncodableValue(Utf8FromUtf16(path.c_str())));
+      }
+    } else if (call.method_name() == "showInFolder" ||
+               call.method_name() == "openFolder") {
+      const auto* path = std::get_if<std::string>(call.arguments());
+      bool ok = path && (call.method_name() == "openFolder"
+                             ? OpenFolder(GetHandle(), ToWide(*path))
+                             : ShowInFolder(ToWide(*path)));
+      result->Success(flutter::EncodableValue(ok));
+    } else if (call.method_name() == "nowPlaying") {
+      const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+      if (args) {
+        media_controls_->Update(ToWide(Get<std::string>(*args, "title")),
+                                ToWide(Get<std::string>(*args, "artist")),
+                                ToWide(Get<std::string>(*args, "album")),
+                                Get<bool>(*args, "playing"));
+      }
+      result->Success();
+    } else if (call.method_name() == "claimKeys") {
+      const auto* claim = std::get_if<bool>(call.arguments());
+      media_controls_->ClaimKeys(claim && *claim);
+      result->Success();
+    } else {
+      result->NotImplemented();
+    }
+  });
+}
+
+void FlutterWindow::OnDestroy() {
+  channel_ = nullptr;
+  media_controls_ = nullptr;
+  if (flutter_controller_) {
+    flutter_controller_ = nullptr;
+  }
+
+  Win32Window::OnDestroy();
+}
+
+LRESULT
+FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
+                              WPARAM const wparam,
+                              LPARAM const lparam) noexcept {
+  // Give Flutter, including plugins, an opportunity to handle window messages.
+  if (flutter_controller_) {
+    std::optional<LRESULT> result =
+        flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
+                                                      lparam);
+    if (result) {
+      return *result;
+    }
+  }
+
+  switch (message) {
+    case WM_HOTKEY:
+      if (channel_) {
+        const char* name = wparam == MediaControls::kPlayPauseKey ? "toggle"
+                           : wparam == MediaControls::kNextKey    ? "next"
+                                                                  : "previous";
+        channel_->InvokeMethod("button", std::make_unique<flutter::EncodableValue>(
+                                             std::string(name)));
+      }
+      return 0;
+    case MediaControls::kButtonMessage:
+      if (channel_) {
+        static constexpr const char* kNames[] = {"play", "pause", "next",
+                                                 "previous"};
+        if (wparam < 4) {
+          channel_->InvokeMethod("button",
+                                 std::make_unique<flutter::EncodableValue>(
+                                     std::string(kNames[wparam])));
+        }
+      }
+      return 0;
+    case WM_GETMINMAXINFO: {
+      double scale = ::GetDpiForWindow(hwnd) / 96.0;
+      auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+      info->ptMinTrackSize.x = static_cast<LONG>(380 * scale);
+      info->ptMinTrackSize.y = static_cast<LONG>(480 * scale);
+      return 0;
+    }
+    case WM_FONTCHANGE:
+      flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+  }
+
+  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}
