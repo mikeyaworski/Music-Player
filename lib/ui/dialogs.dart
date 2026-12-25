@@ -78,6 +78,7 @@ List<PopupMenuEntry<VoidCallback>> songActions(
   List<Song> songs,
 ) {
   final app = AppScope.of(context);
+  final liked = songs.every(app.playlists.isLiked);
   return [
     PopupMenuItem(
       value: () => app.player.playNext(songs),
@@ -90,6 +91,13 @@ List<PopupMenuEntry<VoidCallback>> songActions(
     PopupMenuItem(
       value: () => addToPlaylist(context, songs),
       child: const Text('Add to playlist…'),
+    ),
+    PopupMenuItem(
+      value: () => app.tryEdit(
+        () => app.playlists.setLiked(songs, !liked),
+        liked ? 'Removed from Liked' : 'Added to Liked',
+      ),
+      child: Text(liked ? 'Remove from Liked' : 'Like'),
     ),
   ];
 }

@@ -148,6 +148,24 @@ class PlaylistStore extends ChangeNotifier {
   Playlist? named(String name) =>
       playlists.where((p) => p.name == name).firstOrNull;
 
+  /// The playlist of liked songs: one like any other, made by the first like.
+  /// Paths are compared like [Library.find] does.
+  static const likedName = 'Liked';
+  Set<String> _liked = const {};
+
+  bool isLiked(Song s) => _liked.contains(s.path.toLowerCase());
+
+  void setLiked(List<Song> songs, bool on) {
+    final p = _sameName(likedName);
+    if (on) return addMissing(likedName, songs);
+    if (p == null) return;
+    final paths = {for (final s in songs) s.path.toLowerCase()};
+    _edit(
+      p,
+      (list) => list.removeWhere((e) => paths.contains(e.path.toLowerCase())),
+    );
+  }
+
   void open(String root) {
     _root = root;
     _dir = Directory(joinPath(root, playlistFolder));
@@ -206,13 +224,19 @@ class PlaylistStore extends ChangeNotifier {
     }
     _order = _readOrder();
     final place = {for (final (i, name) in _order.indexed) name: i};
-    int rank(Playlist p) => place[p.name] ?? place.length; // New ones last.
+    // New ones go last, except for the liked songs.
+    int rank(Playlist p) =>
+        place[p.name] ?? (p.name == likedName ? -1 : place.length);
     lists.sort((a, b) {
       final c = rank(a).compareTo(rank(b));
       return c != 0 ? c : fold(a.name).compareTo(fold(b.name));
     });
     playlists = lists;
     conflicts = clashes;
+    _liked = {
+      for (final e in _sameName(likedName)?.entries ?? const [])
+        e.path.toLowerCase(),
+    };
     _startWatching();
     notifyListeners();
   }

@@ -5,6 +5,7 @@ import '../core/play_queue.dart';
 import '../platform.dart' as platform;
 import '../player.dart';
 import 'dialogs.dart';
+import 'like_button.dart';
 import 'song_links.dart';
 import 'theme.dart';
 
@@ -156,7 +157,10 @@ class PlayerBar extends StatelessWidget {
                       onSearch(query);
                     },
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 12),
+                  if (player.current case final song?)
+                    LikeButton(song, size: 28),
+                  const SizedBox(height: 12),
                   _SeekBar(player, touch: true),
                   const SizedBox(height: 12),
                   _Buttons(player, large: true),
@@ -217,7 +221,19 @@ class _Title extends StatelessWidget {
           : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: title,
+        child: large
+            ? title
+            : Row(
+                children: [
+                  // In the small bar the heart stays with the other buttons.
+                  Flexible(
+                    fit: onSearch == null ? FlexFit.tight : FlexFit.loose,
+                    child: title,
+                  ),
+                  const SizedBox(width: 4),
+                  LikeButton(song),
+                ],
+              ),
       ),
     );
   }

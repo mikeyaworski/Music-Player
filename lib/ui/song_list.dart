@@ -9,6 +9,7 @@ import '../core/song.dart';
 import '../platform.dart' as platform;
 import 'dialogs.dart';
 import 'drag_item.dart';
+import 'like_button.dart';
 import 'song_links.dart';
 import 'theme.dart';
 
@@ -403,6 +404,7 @@ Widget _columns({
   required Widget title,
   required Widget artist,
   required Widget album,
+  required Widget like,
   required Widget time,
   required Widget actions,
 }) => Row(
@@ -414,7 +416,7 @@ Widget _columns({
     Expanded(flex: 3, child: artist),
     const SizedBox(width: 16),
     Expanded(flex: 3, child: album),
-    const SizedBox(width: 12),
+    SizedBox(width: 44, child: Center(child: like)),
     SizedBox(
       width: 52,
       child: Align(alignment: Alignment.centerRight, child: time),
@@ -445,6 +447,7 @@ class _ColumnTitles extends StatelessWidget {
         title: t('Title'),
         artist: t('Artist'),
         album: t('Album'),
+        like: const SizedBox.shrink(),
         time: const Icon(
           Icons.schedule_rounded,
           size: 16,
@@ -564,6 +567,7 @@ class _RowState extends State<_Row> {
       ],
     );
     final showActions = _hover || !w.wide;
+    final liked = song != null && AppScope.of(context).playlists.isLiked(song);
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -627,6 +631,13 @@ class _RowState extends State<_Row> {
                   title: title,
                   artist: links(album: false),
                   album: links(artist: false),
+                  like: song == null
+                      ? const SizedBox.shrink()
+                      : Opacity(
+                          opacity: liked || _hover || !w.mouse ? 1 : 0,
+                          alwaysIncludeSemantics: true,
+                          child: LikeButton(song, size: 18),
+                        ),
                   time: time,
                   actions: actions,
                 )
@@ -655,6 +666,15 @@ class _RowState extends State<_Row> {
                         ),
                       ),
                       const SizedBox(width: 12),
+                      if (liked) ...[
+                        Icon(
+                          Icons.favorite_rounded,
+                          size: 14,
+                          color: accent,
+                          semanticLabel: 'Liked',
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       time,
                       actions,
                     ],

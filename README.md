@@ -9,7 +9,8 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
   relative paths, so syncing the music folder (for example with Syncthing)
   syncs them too. If two devices change the same playlist, the app offers to
   merge the versions or keep one. The order you drag playlists into is kept in
-  `order.txt` next to them.
+  `order.txt` next to them. The heart on a song puts it in the playlist
+  `Liked`, which is a file like the others.
 - **The song index, queue and settings** are small JSON files in the app's own
   data folder on each device. They are not synced and can be rebuilt with
   Refresh.

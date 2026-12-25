@@ -240,6 +240,44 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('likes songs', (t) async {
+    await start(t);
+    await play(t, 'Two');
+    expect(find.text('Liked'), findsNothing);
+    await t.tap(
+      find.descendant(
+        of: find.byType(PlayerBar),
+        matching: find.byTooltip('Like'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(entries('Liked'), ['Two.mp3']);
+    expect(app.playlists.playlists.first.name, 'Liked');
+
+    // From the menu, for several songs at once.
+    await t.tap(find.text('Four'), kind: PointerDeviceKind.mouse);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await t.tap(find.text('Two').first, kind: PointerDeviceKind.mouse);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Three'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Like'));
+    await t.pumpAndSettle();
+    expect(entries('Liked'), ['Two.mp3', 'Four.mp3', 'Three.mp3']);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    await shot(t, 'liked');
+
+    // Both hearts of the song follow.
+    expect(find.byTooltip('Remove from Liked'), findsNWidgets(4));
+    await t.tap(find.byTooltip('Remove from Liked').last);
+    await t.pumpAndSettle();
+    expect(entries('Liked'), ['Four.mp3', 'Three.mp3']);
+    expect(find.byTooltip('Remove from Liked'), findsNWidgets(2));
+    await finish(t);
+  });
+
   testWidgets('artists and albums in a list are links', (t) async {
     await start(t);
     final field = find.byType(TextField);
@@ -798,6 +836,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Two').last);
     await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Like').last);
+    await t.pumpAndSettle();
+    expect(entries('Liked'), ['Two.mp3']);
     await shot(t, 'phone_player');
     await t.tapAt(const Offset(200, 40));
     await t.pumpAndSettle();
