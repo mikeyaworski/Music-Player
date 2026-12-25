@@ -5,8 +5,36 @@
 #include "flutter_window.h"
 #include "utils.h"
 
+namespace {
+
+constexpr wchar_t kTitle[] = L"Music Player";
+
+// Returns true if this is the only copy running. Otherwise brings the window
+// of the other one to the front.
+bool IsOnlyInstance() {
+  // Held until the process ends.
+  HANDLE mutex = ::CreateMutexW(nullptr, FALSE, L"Local\\MusicPlayerInstance");
+  if (!mutex) return true;
+  // The other copy may still be starting, or be closing and about to let go.
+  for (int tries = 0; tries < 100; ++tries) {
+    DWORD wait = ::WaitForSingleObject(mutex, 100);
+    if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) return true;
+    HWND window = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", kTitle);
+    if (window && ::IsWindowVisible(window)) {
+      if (::IsIconic(window)) ::ShowWindow(window, SW_RESTORE);
+      ::SetForegroundWindow(window);
+      return false;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  if (!IsOnlyInstance()) return EXIT_SUCCESS;
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
@@ -27,7 +55,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1100, 720);
-  if (!window.Create(L"Music Player", origin, size)) {
+  if (!window.Create(kTitle, origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
