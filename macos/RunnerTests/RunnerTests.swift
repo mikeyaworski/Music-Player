@@ -20,9 +20,9 @@ final class RunnerTests: XCTestCase {
     XCTAssertNil(LoudnessMeter.measure(fixture("missing.flac")))
   }
 
-  func testReportsWhichFormatsWork() {
+  func testReadsEveryFormat() {
     for name in ["a.flac", "a.m4a", "a.wav", "v24.mp3", "a.ogg", "a.opus"] {
-      print("FORMAT \(name): \(LoudnessMeter.measure(fixture(name)).map { "\($0)" } ?? "no")")
+      XCTAssertNotNil(LoudnessMeter.measure(fixture(name)), name)
     }
   }
 

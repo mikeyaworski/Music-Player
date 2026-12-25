@@ -59,3 +59,88 @@ jobs:
         with:
           name: macos
           path: music-player-macos.zip
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter.git /c/flutter
+          echo 'C:\flutter\bin' >> "$GITHUB_PATH"
+      - name: Build and test
+        run: |
+          set -o pipefail
+          { flutter build windows --release && flutter analyze && flutter test; } 2>&1 | tee -a log.txt
+      - name: Pack
+        shell: pwsh
+        run: |
+          Rename-Item build/windows/x64/runner/Release "Music Player"
+          Compress-Archive "build/windows/x64/runner/Music Player" music-player-windows.zip
+      - name: Save log
+        if: always() && github.ref_name == 'macos'
+        run: |
+          git config user.name ci; git config user.email ci@localhost
+          git checkout -q --orphan log; git rm -rqf --cached .
+          git add -f log.txt; git commit -qm log; git push -qf origin HEAD:refs/ci/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: music-player-windows.zip
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: 21
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      # Android only installs an update that has the same signature as the app
+      # it replaces, so releases must always use the same key.
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > ~/.android/debug.keystore
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::Add the secret ANDROID_DEBUG_KEYSTORE first; see README.md"; exit 1
+          fi
+      - name: Build
+        run: |
+          set -o pipefail
+          flutter build apk --release 2>&1 | tee -a log.txt
+          mv build/app/outputs/flutter-apk/app-release.apk music-player-android.apk
+      - name: Save log
+        if: always() && github.ref_name == 'macos'
+        run: |
+          git config user.name ci; git config user.email ci@localhost
+          git checkout -q --orphan log; git rm -rqf --cached .
+          git add -f log.txt; git commit -qm log; git push -qf origin HEAD:refs/ci/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: music-player-android.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [macos, windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "Music Player $GITHUB_REF_NAME" --generate-notes music-player-*

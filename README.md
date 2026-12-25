@@ -1,6 +1,6 @@
 # Music Player
 
-An offline music player for Windows and Android. Pick a folder; it reads the
+An offline music player for Windows, macOS and Android. Pick a folder; it reads the
 tags in the files, and plays them. No account, no artwork, no online lookups.
 
 ## What to know
@@ -16,7 +16,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
 - **Normalization** measures each song once (EBU R128) and adjusts its volume
   while playing. Music files are never changed.
 - **Internet**: the Android app has no internet permission, so it cannot go
-  online. On Windows the app makes no connections itself; Windows has no such
+  online, and on macOS the sandbox stops it. On Windows the app makes no connections itself; Windows has no such
   permission to withhold, so block `music_player.exe` in the firewall if you
   want it enforced. The one online feature is the Windows-only YouTube
   importer, which runs your own `yt-dlp`.
@@ -49,14 +49,33 @@ The result is `build/app/outputs/flutter-apk/app-release.apk`. It is signed with
 this computer's debug key. An update must be signed with the same key, so an APK
 built on another computer won't install over it without uninstalling first.
 
-macOS is not supported yet.
+macOS needs Xcode:
+
+    flutter build macos --release
+
+## Releases
+
+Pushing a version tag makes GitHub build everything and publish it as a release:
+
+    git tag v1.0.0
+    git push origin v1.0.0
+
+The APK must always be signed with the same key. GitHub gets it from the
+repository secret `ANDROID_DEBUG_KEYSTORE`: the file `~/.android/debug.keystore`
+as Base64 text.
+
+The Windows download is a zip: unpack it and start `music_player.exe`, keeping
+the files together. The Mac app isn't notarized by Apple, so macOS blocks it the
+first time; allow it under System Settings > Privacy & Security.
 
 ## Code
 
 - `lib/core` – tags, library, playlists, queue, loudness, importer
-- `lib/engine` – playback: libmpv on Windows, Media3 on Android
+- `lib/engine` – playback: libmpv on Windows, Media3 on Android,
+  AVAudioEngine on macOS
 - `lib/ui` – screens
 - `windows/runner/media_controls.cpp` – media keys, folder dialogs
+- `macos/Runner` – Mac playback, media keys, folder access
 - `android/app/src/main/kotlin` – Android playback service and file access
 - `tool/make_icons.py` – draws the app icons
 
