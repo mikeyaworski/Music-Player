@@ -156,9 +156,18 @@ class PlaylistStore extends ChangeNotifier {
   bool isLiked(Song s) => _liked.contains(s.path.toLowerCase());
 
   void setLiked(List<Song> songs, bool on) {
-    final p = _sameName(likedName);
     if (on) return addMissing(likedName, songs);
-    if (p == null) return;
+    if (_sameName(likedName) case final p?) remove(p, songs);
+  }
+
+  /// How many of [songs] are in [p].
+  static int countIn(Playlist p, List<Song> songs) {
+    final have = {for (final e in p.entries) e.path.toLowerCase()};
+    return songs.where((s) => have.contains(s.path.toLowerCase())).length;
+  }
+
+  /// Takes [songs] out of [p], wherever they are in it.
+  void remove(Playlist p, List<Song> songs) {
     final paths = {for (final s in songs) s.path.toLowerCase()};
     _edit(
       p,

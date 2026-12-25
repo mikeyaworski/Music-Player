@@ -317,6 +317,28 @@ class AppModel {
     });
   }
 
+  /// Puts [songs] in the playlists set to true and takes them out of those
+  /// set to false.
+  void changePlaylists(List<Song> songs, Map<String, bool> changes) {
+    final added = <String>[], removed = <String>[];
+    final ok = tryEdit(() {
+      changes.forEach((name, on) {
+        // It may have been renamed or deleted on another device meanwhile.
+        final p = playlists.named(name);
+        if (p == null) return;
+        on ? playlists.add(p, songs) : playlists.remove(p, songs);
+        (on ? added : removed).add(name);
+      });
+    });
+    if (!ok || added.isEmpty && removed.isEmpty) return;
+    say(
+      [
+        if (added.isNotEmpty) 'Added to ${added.join(', ')}',
+        if (removed.isNotEmpty) 'Removed from ${removed.join(', ')}',
+      ].join('. '),
+    );
+  }
+
   void say(String message) {
     messenger.currentState
       ?..hideCurrentSnackBar()

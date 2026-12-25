@@ -143,38 +143,102 @@ Future<void> showSongMenu(BuildContext context, Offset at, Song song) =>
       if (platform.canShowFolders) showInFolderAction(context, song),
     ]);
 
+/// Lets the user tick the playlists that [songs] should be in.
 Future<void> addToPlaylist(BuildContext context, List<Song> songs) async {
   final app = AppScope.of(context);
-  final choice = await showDialog<Object>(
+  final changes = await showDialog<Map<String, bool>>(
     context: context,
-    builder: (context) => SimpleDialog(
-      title: const Text('Add to playlist'),
-      children: [
-        ListTile(
-          leading: const Icon(Icons.add),
-          title: const Text('New playlist'),
-          onTap: () => Navigator.pop(context, true),
-        ),
-        for (final p in app.playlists.playlists)
-          ListTile(
-            leading: const Icon(Icons.queue_music),
-            title: Text(p.name),
-            subtitle: Text(count(p.entries.length)),
-            onTap: () => Navigator.pop(context, p),
-          ),
-      ],
-    ),
+    builder: (_) => _PlaylistsDialog(songs),
   );
-  if (choice is Playlist) {
-    app.addToPlaylist(choice, songs);
-  } else if (choice == true && context.mounted) {
+  if (changes != null) app.changePlaylists(songs, changes);
+}
+
+class _PlaylistsDialog extends StatefulWidget {
+  final List<Song> songs;
+  const _PlaylistsDialog(this.songs);
+  @override
+  State<_PlaylistsDialog> createState() => _PlaylistsDialogState();
+}
+
+class _PlaylistsDialogState extends State<_PlaylistsDialog> {
+  /// What was ticked or unticked, by playlist name. Saved with Done.
+  final Map<String, bool> _changes = {};
+
+  Future<void> _create() async {
+    final app = AppScope.of(context);
     final name = await askPlaylistName(context);
-    if (name != null) {
-      app.tryEdit(
-        () => app.playlists.create(name, songs),
-        'Added ${count(songs.length)} to $name',
-      );
+    if (name == null || !mounted) return;
+    if (app.tryEdit(() => app.playlists.create(name))) {
+      setState(() => _changes[name] = true);
     }
+  }
+
+  Widget _tile(Playlist p) {
+    final songs = widget.songs, here = PlaylistStore.countIn(p, songs);
+    // Null, a dash, stands for some of the songs but not all.
+    final before = here == songs.length
+        ? true
+        : here == 0
+        ? false
+        : null;
+    final now = _changes.containsKey(p.name) ? _changes[p.name] : before;
+    return CheckboxListTile(
+      controlAffinity: ListTileControlAffinity.leading,
+      tristate: before == null,
+      value: now,
+      title: Text(p.name),
+      subtitle: Text(
+        before == null
+            ? 'Has $here of these ${songs.length} songs'
+            : count(p.entries.length),
+      ),
+      onChanged: (on) => setState(() {
+        if (on == before) {
+          _changes.remove(p.name);
+        } else {
+          _changes[p.name] = on!;
+        }
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final playlists = AppScope.of(context).playlists;
+    return AlertDialog(
+      title: const Text('Add to playlist'),
+      contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+      content: SizedBox(
+        width: 340,
+        child: ListenableBuilder(
+          listenable: playlists,
+          builder: (_, _) => ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                leading: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Icon(Icons.add_rounded),
+                ),
+                title: const Text('New playlist'),
+                onTap: _create,
+              ),
+              for (final p in playlists.playlists) _tile(p),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _changes),
+          child: const Text('Done'),
+        ),
+      ],
+    );
   }
 }
 

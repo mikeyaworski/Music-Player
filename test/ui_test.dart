@@ -218,10 +218,11 @@ void main() {
     await choose('Add to playlist…');
     await t.tap(
       find.descendant(
-        of: find.byType(SimpleDialog),
+        of: find.byType(AlertDialog),
         matching: find.text('Morning'),
       ),
     );
+    await t.tap(find.text('Done'));
     await t.pumpAndSettle();
     expect(entries('Morning'), contains('One.mp3'));
 
@@ -255,6 +256,66 @@ void main() {
     await t.pumpAndSettle();
     expect(entries('Road trip'), ['One.mp3', 'Two.mp3']);
     expect(app.player.current!.path, 'Two.mp3');
+    await finish(t);
+  });
+
+  testWidgets('ticks the playlists that songs are in', (t) async {
+    await start(t);
+    Finder tile(String name) => find.widgetWithText(CheckboxListTile, name);
+    bool? ticked(String name) => t.widget<CheckboxListTile>(tile(name)).value;
+    Future<void> open(String song) async {
+      await t.tap(find.text(song), buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Add to playlist…'));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> tap(Finder f) async {
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await open('Two');
+    expect(ticked('Morning'), true);
+    expect(ticked('Road trip'), false);
+    await tap(tile('Morning'));
+    await tap(tile('Road trip'));
+    await tap(find.text('Cancel'));
+    expect(entries('Morning'), contains('Two.mp3'));
+    expect(entries('Road trip'), ['One.mp3']);
+
+    // Out of one, into another, and into a new one, all at once.
+    await open('Two');
+    await tap(tile('Morning'));
+    await tap(tile('Road trip'));
+    await tap(find.text('New playlist'));
+    await t.enterText(find.byType(TextField).last, 'Fresh');
+    await tap(find.text('Create'));
+    expect(ticked('Fresh'), true);
+    await shot(t, 'add_to_playlist');
+    await tap(find.text('Done'));
+    expect(entries('Morning'), ['Three.mp3', 'Four.mp3']);
+    expect(entries('Road trip'), ['One.mp3', 'Two.mp3']);
+    expect(entries('Fresh'), ['Two.mp3']);
+
+    // Morning has only two of these three; leaving that alone changes nothing.
+    await t.tap(find.text('Four'), kind: PointerDeviceKind.mouse);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await t.tap(find.text('Two'), kind: PointerDeviceKind.mouse);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    await t.pumpAndSettle();
+    await open('Three');
+    expect(ticked('Morning'), null);
+    await tap(tile('Fresh'));
+    await tap(tile('Fresh'));
+    expect(ticked('Fresh'), isNot(null));
+    await tap(find.text('Done'));
+    expect(entries('Morning'), ['Three.mp3', 'Four.mp3']);
+    await open('Three');
+    await tap(tile('Morning'));
+    if (ticked('Morning') != true) await tap(tile('Morning'));
+    await tap(find.text('Done'));
+    expect(entries('Morning'), ['Three.mp3', 'Four.mp3', 'Two.mp3']);
     await finish(t);
   });
 
@@ -780,10 +841,11 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(
       find.descendant(
-        of: find.byType(SimpleDialog),
+        of: find.byType(AlertDialog).last,
         matching: find.text('Road trip'),
       ),
     );
+    await t.tap(find.text('Done'));
     await t.pumpAndSettle();
     expect(entries('Road trip'), [
       'One.mp3', 'New 2 [video000002].mp3', 'New 1 [video000001].mp3', //
