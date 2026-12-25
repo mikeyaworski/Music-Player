@@ -29,6 +29,17 @@ const panelRadius = BorderRadius.all(Radius.circular(10));
 /// The hand over anything clickable, which Flutter only shows on the web.
 const _hand = WidgetStateMouseCursor.clickable;
 
+/// Lightens whatever is under the mouse. See-through, so that it shows on the
+/// panels as well as on menus and dialogs, which are lighter.
+const _hoverLight = Color(0x1CFFFFFF);
+final _overlay = WidgetStateProperty.resolveWith(
+  (s) => s.contains(WidgetState.pressed)
+      ? const Color(0x33FFFFFF)
+      : s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
+      ? const Color(0x24FFFFFF)
+      : Colors.transparent,
+);
+
 ThemeData buildTheme(Accent accent) {
   final scheme = ColorScheme.dark(
     primary: accent.color,
@@ -58,7 +69,7 @@ ThemeData buildTheme(Accent accent) {
   );
   return base.copyWith(
     scaffoldBackgroundColor: Grays.window,
-    hoverColor: Grays.hover,
+    hoverColor: _hoverLight,
     highlightColor: Colors.white10,
     textTheme: base.textTheme.copyWith(
       displaySmall: base.textTheme.displaySmall!.copyWith(
@@ -90,7 +101,7 @@ ThemeData buildTheme(Accent accent) {
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
         mouseCursor: _hand,
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        overlayColor: _overlay,
         foregroundColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.disabled)
               ? Grays.line
@@ -101,17 +112,19 @@ ThemeData buildTheme(Accent accent) {
         ),
       ),
     ),
-    filledButtonTheme: const FilledButtonThemeData(
+    filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
         mouseCursor: _hand,
-        shape: WidgetStatePropertyAll(pill),
+        overlayColor: _overlay,
+        shape: const WidgetStatePropertyAll(pill),
       ),
     ),
-    textButtonTheme: const TextButtonThemeData(
+    textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(
         mouseCursor: _hand,
-        shape: WidgetStatePropertyAll(pill),
-        foregroundColor: WidgetStatePropertyAll(Grays.text),
+        overlayColor: _overlay,
+        shape: const WidgetStatePropertyAll(pill),
+        foregroundColor: const WidgetStatePropertyAll(Grays.text),
       ),
     ),
     switchTheme: const SwitchThemeData(mouseCursor: _hand),
@@ -267,6 +280,7 @@ class RoundPlayButton extends StatelessWidget {
       constraints: BoxConstraints.tightFor(width: size, height: size),
       style: ButtonStyle(
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         shape: const WidgetStatePropertyAll(CircleBorder()),
         backgroundColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.disabled)

@@ -461,9 +461,25 @@ void main() {
     await start(t);
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
+    Future<Uint8List> pixels() async => (await t.runAsync(() async {
+      final b = t.renderObject<RenderRepaintBoundary>(
+        find.byType(RepaintBoundary).first,
+      );
+      final data = await (await b.toImage()).toByteData();
+      return data!.buffer.asUint8List();
+    }))!;
     Future<void> cursor(Finder f, [MouseCursor? want]) async {
+      await mouse.moveTo(Offset.zero);
+      await t.pumpAndSettle();
+      final before = await pixels();
       await mouse.moveTo(t.getCenter(f.first));
       await t.pumpAndSettle();
+      final after = await pixels();
+      var changed = 0;
+      for (var i = 0; i < after.length; i++) {
+        if ((after[i] - before[i]).abs() >= 12) changed++;
+      }
+      expect(changed, greaterThan(300), reason: 'no hover effect on $f');
       expect(
         RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
         want ?? SystemMouseCursors.click,
@@ -495,12 +511,22 @@ void main() {
     await t.tap(find.byTooltip('Library and settings'));
     await t.pumpAndSettle();
     await cursor(find.text('Refresh library'));
+    await shot(t, 'hover_menu');
     await t.tap(find.text('Settings…'));
     await t.pumpAndSettle();
     await cursor(find.byTooltip('Green'));
     await cursor(find.text('Normalize volume'));
     await cursor(find.byType(Switch));
     await cursor(find.text('Done'));
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    app.later.add(['A song']);
+    await t.tap(find.text('Download later'));
+    await t.pumpAndSettle();
+    await cursor(find.text('Add'));
+    await cursor(find.text('A song'));
+    await cursor(find.byTooltip('Remove'));
+    await shot(t, 'hover_remove');
     await mouse.removePointer();
     await finish(t);
   });
