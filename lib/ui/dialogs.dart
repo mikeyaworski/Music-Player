@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
+import '../core/importer.dart';
 import '../core/playlists.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
@@ -96,6 +97,25 @@ List<PopupMenuEntry<VoidCallback>> songActions(
         value: () => editSong(context, songs.single),
         child: const Text('Edit details…'),
       ),
+    if (songs.length == 1) ..._youtubeActions(app, songs.single),
+  ];
+}
+
+List<PopupMenuEntry<VoidCallback>> _youtubeActions(AppModel app, Song song) {
+  final id = youtubeIdOf(song.path);
+  // A file without tags is called by its name, which can have the ID in it.
+  final title = song.title.replaceFirst('[$id]', '');
+  return [
+    if (id != null)
+      PopupMenuItem(
+        value: () => app.openLink(platform.youtubeVideo(id)),
+        child: const Text('Open on YouTube'),
+      ),
+    PopupMenuItem(
+      value: () =>
+          app.openLink(platform.youtubeSearch('$title ${song.artist}'.trim())),
+      child: const Text('Search for alternative'),
+    ),
   ];
 }
 

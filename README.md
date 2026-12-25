@@ -14,6 +14,9 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
 - **Edit details** in a song's menu changes its title, artist and album in the
   file itself. The new file is checked before it replaces the old one, and the
   audio stays as it is.
+- **YouTube**: a song's menu can search for alternatives by its title and artist,
+  and open the video it came from if the file name ends in the video's ID, as in
+  `Artist - Title [video id].m4a`. Both open in the browser.
 - **The song index, queue and settings** are small JSON files in the app's own
   data folder on each device. They are not synced and can be rebuilt with
   Refresh.

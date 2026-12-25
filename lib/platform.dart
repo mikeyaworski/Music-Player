@@ -105,10 +105,17 @@ Future<bool> restart() async {
       false;
 }
 
-/// Opens a YouTube search in the browser.
-Future<bool> searchYoutube(String text) async =>
-    await _system.invokeMethod<bool>('openLink', '${youtubeSearch(text)}') ??
-    false;
+/// Opens a web page in the browser.
+Future<bool> openLink(Uri link) async {
+  try {
+    return await _system.invokeMethod<bool>('openLink', '$link') ?? false;
+  } on PlatformException {
+    return false;
+  }
+}
+
+Uri youtubeVideo(String id) =>
+    Uri.https('www.youtube.com', '/watch', {'v': id});
 
 Uri youtubeSearch(String text) =>
     Uri.https('www.youtube.com', '/results', {'search_query': text});

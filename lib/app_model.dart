@@ -165,6 +165,10 @@ class AppModel {
     _save();
   }
 
+  Future<void> openLink(Uri link) async {
+    if (!await platform.openLink(link)) say('Couldn\'t open the browser');
+  }
+
   /// Installs the newer version, or restarts into it once that is done.
   /// Returns what went wrong, if anything.
   Future<String?> continueUpdate() async {

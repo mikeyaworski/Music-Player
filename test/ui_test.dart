@@ -903,6 +903,49 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('opens and searches songs on YouTube', (t) async {
+    await start(t);
+    final opened = <Object?>[];
+    var works = true;
+    const system = MethodChannel('music_player/windows');
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(system, (call) async {
+      if (call.method == 'openLink') opened.add(call.arguments);
+      return works;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(system, null));
+
+    Future<void> choose(String song, String action) async {
+      await t.tap(find.textContaining(song).first, buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      await t.tap(find.text(action));
+      await t.pumpAndSettle();
+    }
+
+    await choose('Café del Mar', 'Search for alternative');
+    await t.tap(find.text('Four').first, buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    expect(find.text('Open on YouTube'), findsNothing); // No ID in its name.
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+
+    File('test/fixtures/untagged_cbr.mp3')
+        .copySync('${dir.path}/Tune [dQw4w9WgXcQ].mp3');
+    await t.runAsync(app.library.refresh);
+    await t.pumpAndSettle();
+    await choose('Tune', 'Open on YouTube');
+    works = false;
+    await choose('Tune', 'Search for alternative');
+    expect(find.text('Couldn\'t open the browser'), findsOneWidget);
+    const youtube = 'https://www.youtube.com';
+    expect(opened, [
+      '$youtube/results?search_query=Caf%C3%A9+del+Mar+Bj%C3%B6rk',
+      '$youtube/watch?v=dQw4w9WgXcQ',
+      '$youtube/results?search_query=Tune',
+    ]);
+    await finish(t);
+  });
+
   testWidgets('notes songs to download later', (t) async {
     await start(t);
     final opened = <Object?>[];

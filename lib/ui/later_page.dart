@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
@@ -89,15 +88,8 @@ class _LaterPageState extends State<LaterPage> {
     _text.clear();
   }
 
-  Future<void> _search(String song) async {
-    final app = AppScope.of(context);
-    try {
-      if (await platform.searchYoutube(song)) return;
-    } on PlatformException {
-      // Reported below.
-    }
-    app.say('Couldn\'t open the browser');
-  }
+  void _search(String song) =>
+      AppScope.of(context).openLink(platform.youtubeSearch(song));
 
   @override
   Widget build(BuildContext context) {
