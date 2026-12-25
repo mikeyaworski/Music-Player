@@ -91,6 +91,10 @@ void FlutterWindow::SetUpChannel() {
                              ? OpenFolder(GetHandle(), ToWide(*path))
                              : ShowInFolder(ToWide(*path)));
       result->Success(flutter::EncodableValue(ok));
+    } else if (call.method_name() == "openLink") {
+      const auto* link = std::get_if<std::string>(call.arguments());
+      bool ok = link && OpenLink(GetHandle(), ToWide(*link));
+      result->Success(flutter::EncodableValue(ok));
     } else if (call.method_name() == "nowPlaying") {
       const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
       if (args) {

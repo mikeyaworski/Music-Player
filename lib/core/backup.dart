@@ -12,12 +12,16 @@ class Backup {
   final Map<String, List<PlaylistEntry>> playlists;
   final Map<String, dynamic> settings;
 
+  /// The songs to download later.
+  final List<String> later;
+
   /// What [Loudness] has measured, so another device needn't do it again.
   final Map<String, dynamic> loudness;
 
   Backup({
     required this.playlists,
     this.settings = const {},
+    this.later = const [],
     this.loudness = const {},
   });
 
@@ -26,6 +30,8 @@ class Backup {
       'Playlists/$name.m3u8': utf8.encode(formatM3u(entries)),
     if (playlists.isNotEmpty)
       'Playlists/order.txt': utf8.encode('${playlists.keys.join('\n')}\n'),
+    if (later.isNotEmpty)
+      'Playlists/download-later.txt': utf8.encode('${later.join('\n')}\n'),
     'settings.json': utf8.encode(jsonEncode(settings)),
     'loudness.json': utf8.encode(jsonEncode(loudness)),
   });
@@ -35,7 +41,9 @@ class Backup {
   /// with a folder around them.
   factory Backup.fromZip(Uint8List zip, String root) {
     final lists = <String, List<PlaylistEntry>>{};
-    var order = const <String>[];
+    var order = const <String>[], later = const <String>[];
+    List<String> lines(Uint8List data) =>
+        utf8.decode(data, allowMalformed: true).split(RegExp(r'[\r\n]+'));
     Map<String, dynamic>? settings, loudness;
     readZip(zip).forEach((path, data) {
       final file = path.split('/').last;
@@ -45,9 +53,12 @@ class Backup {
         if (playlistNameProblem(name) != null) return;
         lists.putIfAbsent(name, () => parseM3u(decodeM3u(data), root));
       } else if (file == 'order.txt') {
-        order = utf8
-            .decode(data, allowMalformed: true)
-            .split(RegExp(r'[\r\n]+'));
+        order = lines(data);
+      } else if (file == 'download-later.txt') {
+        later = [
+          for (final l in lines(data))
+            if (l.trim().isNotEmpty) l.trim(),
+        ];
       } else if (file == 'settings.json') {
         settings = _json(data);
       } else if (file == 'loudness.json') {
@@ -62,6 +73,7 @@ class Backup {
         for (final name in {...order, ...lists.keys}) name: ?lists[name],
       },
       settings: settings ?? const {},
+      later: later,
       loudness: loudness ?? const {},
     );
   }

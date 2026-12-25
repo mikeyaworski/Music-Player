@@ -111,6 +111,7 @@ class AppModel {
         'normalize': loudness.enabled,
         'ownMediaKeys': _ownMediaKeys,
       },
+      later: playlists.later,
       loudness: loudness.measured,
     ).toZip();
   }
@@ -118,7 +119,10 @@ class AppModel {
   /// [replace] says what happens to playlists that differ from the backup's.
   void restoreBackup(Backup b, {required bool replace}) {
     final n = b.playlists.length;
-    final ok = tryEdit(() => playlists.restore(b.playlists, replace: replace));
+    final ok = tryEdit(() {
+      playlists.restore(b.playlists, replace: replace);
+      if (b.later.isNotEmpty) playlists.addAllLater(b.later);
+    });
     if (!ok) return;
     final s = b.settings;
     sort.value = SortBy.values.asNameMap()[s['sort']] ?? sort.value;

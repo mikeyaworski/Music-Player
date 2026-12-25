@@ -34,6 +34,7 @@ void main() {
       Backup(
         playlists: {'Zoë 音楽': list('b a'), 'Alpha': list('c'), 'Empty': []},
         settings: {'accent': 'purple'},
+        later: ['some söng'],
         loudness: {
           'a.mp3': [1, 2, -9.5, -1.0],
         },
@@ -47,6 +48,7 @@ void main() {
     );
     expect(b.playlists['Zoë 音楽']!.first.label, 'b');
     expect(b.settings, {'accent': 'purple'});
+    expect(b.later, ['some söng']);
     expect(b.loudness['a.mp3'], [1, 2, -9.5, -1.0]);
   });
 

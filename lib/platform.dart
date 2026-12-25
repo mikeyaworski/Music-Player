@@ -58,6 +58,14 @@ Future<bool> showInFolder(String file) async =>
 Future<bool> openFolder(String folder) async =>
     await _system.invokeMethod<bool>('openFolder', _native(folder)) ?? false;
 
+/// Opens a YouTube search in the browser; this app itself stays offline.
+Future<bool> searchYoutube(String text) async =>
+    await _system.invokeMethod<bool>('openLink', '${youtubeSearch(text)}') ??
+    false;
+
+Uri youtubeSearch(String text) =>
+    Uri.https('www.youtube.com', '/results', {'search_query': text});
+
 String _native(String path) =>
     Platform.isWindows ? path.replaceAll('/', '\\') : path;
 

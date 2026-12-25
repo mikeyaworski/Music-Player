@@ -178,3 +178,11 @@ bool OpenFolder(HWND owner, const std::wstring& folder) {
       owner, L"explore", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
   return result > 32;
 }
+
+bool OpenLink(HWND owner, const std::wstring& link) {
+  // "open" could also run a program, so accept nothing but web pages.
+  if (link.rfind(L"https://", 0) != 0) return false;
+  auto result = reinterpret_cast<INT_PTR>(::ShellExecuteW(
+      owner, L"open", link.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+  return result > 32;
+}

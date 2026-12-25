@@ -30,6 +30,16 @@ object Storage {
                     result.success(null)
                 }
                 "storageRoots" -> result.success(roots(context))
+                "openLink" -> {
+                    val link = Uri.parse(call.arguments as String)
+                    val opened = try {
+                        activity!!.startActivity(Intent(Intent.ACTION_VIEW, link))
+                        true
+                    } catch (_: ActivityNotFoundException) {
+                        false
+                    }
+                    result.success(opened)
+                }
                 "saveFile" -> {
                     val bytes = call.argument<ByteArray>("bytes")!!
                     val ask = Intent(Intent.ACTION_CREATE_DOCUMENT)

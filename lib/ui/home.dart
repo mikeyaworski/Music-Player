@@ -9,6 +9,7 @@ import 'backup.dart';
 import 'dialogs.dart';
 import 'drag_item.dart';
 import 'import_dialog.dart';
+import 'later_page.dart';
 import 'player_bar.dart';
 import 'queue_page.dart';
 import 'settings.dart';
@@ -16,7 +17,7 @@ import 'song_list.dart';
 import 'theme.dart';
 import 'welcome.dart';
 
-enum _Tab { songs, playlists, queue }
+enum _Tab { songs, playlists, queue, later }
 
 /// A playlist being dragged to another place in the list.
 class _PlaylistDrag {
@@ -153,6 +154,10 @@ class _HomeState extends State<Home> {
               icon: Icon(Icons.queue_music_rounded),
               label: 'Queue',
             ),
+            NavigationDestination(
+              icon: Icon(Icons.bookmark_add_rounded),
+              label: 'Download later',
+            ),
           ],
         ),
       ),
@@ -179,6 +184,12 @@ class _HomeState extends State<Home> {
         label: 'Queue',
         selected: _tab == _Tab.queue,
         onTap: () => _go(_Tab.queue),
+      ),
+      _SideItem(
+        icon: Icons.bookmark_add_rounded,
+        label: 'Download later',
+        selected: _tab == _Tab.later,
+        onTap: () => _go(_Tab.later),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 20, 0, 4),
@@ -433,7 +444,7 @@ class _HomeState extends State<Home> {
         for (final e in playlist?.entries ?? const <PlaylistEntry>[])
           ?library.find(e.path),
       ],
-      _Tab.queue => const <Song>[],
+      _Tab.queue || _Tab.later => const <Song>[],
     };
     final isList = _tab == _Tab.songs || playlist != null;
     final title = Text(
@@ -441,6 +452,7 @@ class _HomeState extends State<Home> {
         _Tab.songs => 'Songs',
         _Tab.playlists => playlist?.name ?? 'Playlists',
         _Tab.queue => 'Queue',
+        _Tab.later => 'Download later',
       },
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -711,6 +723,8 @@ class _HomeState extends State<Home> {
     switch (_tab) {
       case _Tab.queue:
         return const QueuePage();
+      case _Tab.later:
+        return const LaterPage();
       case _Tab.songs:
         final songs = _filtered(app);
         return SongList(

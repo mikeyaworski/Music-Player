@@ -204,6 +204,7 @@ class PlaylistStore extends ChangeNotifier {
         }
       }
     }
+    _loadLater();
     _order = _readOrder();
     final place = {for (final (i, name) in _order.indexed) name: i};
     int rank(Playlist p) => place[p.name] ?? place.length; // New ones last.
@@ -215,6 +216,71 @@ class PlaylistStore extends ChangeNotifier {
     conflicts = clashes;
     _startWatching();
     notifyListeners();
+  }
+
+  /// Songs to download some other time, as the user typed them. Kept next to
+  /// the playlists, so that a song noted on the phone turns up on the computer.
+  List<String> later = const [];
+
+  File get _laterFile => File(joinPath(_dir!.path, 'download-later.txt'));
+
+  static List<String> _lines(File f) => [
+    for (final l in decodeM3u(f.readAsBytesSync()).split(RegExp(r'[\r\n]+')))
+      if (l.trim().isNotEmpty) l.trim(),
+  ];
+
+  static bool _addLines(List<String> list, Iterable<String> more) {
+    final have = {for (final l in list) l.toLowerCase()}, n = list.length;
+    list.addAll(more.where((l) => have.add(l.toLowerCase())));
+    return list.length > n;
+  }
+
+  void _loadLater() {
+    try {
+      final list = _laterFile.existsSync() ? _lines(_laterFile) : <String>[];
+      // If two devices added songs before they synced, keep them all.
+      final others = !_dir!.existsSync()
+          ? const <File>[]
+          : [
+              for (final f in _dir!.listSync().whereType<File>())
+                if (RegExp(r'[/\\]download-later\.sync-conflict-[^/\\]*\.txt$')
+                    .hasMatch(f.path))
+                  f,
+            ];
+      var changed = false;
+      for (final f in others) {
+        if (_addLines(list, _lines(f))) changed = true;
+      }
+      later = list;
+      if (changed) _writeLater(list);
+      for (final f in others) {
+        f.deleteSync();
+      }
+    } on FileSystemException {
+      // Being replaced by a sync right now: keep showing what we have.
+    }
+  }
+
+  void _writeLater(List<String> list) =>
+      writeAtomically(_laterFile, list.map((l) => '$l\n').join());
+
+  /// Returns false if it was all on the list already.
+  bool addLater(String song) =>
+      addAllLater([song.replaceAll(RegExp(r'\s+'), ' ').trim()]);
+
+  bool addAllLater(List<String> songs) {
+    final list = _laterFile.existsSync() ? _lines(_laterFile) : <String>[];
+    final added = _addLines(list, songs.where((s) => s.isNotEmpty));
+    if (added) _writeLater(list);
+    reload();
+    return added;
+  }
+
+  void removeLater(String song) {
+    if (_laterFile.existsSync()) {
+      _writeLater(_lines(_laterFile)..remove(song));
+    }
+    reload();
   }
 
   /// The playlist names in the order the user dragged them into; empty for

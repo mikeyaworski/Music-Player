@@ -42,4 +42,7 @@ bool ShowInFolder(const std::wstring& file);
 // Opens a folder in Explorer.
 bool OpenFolder(HWND owner, const std::wstring& folder);
 
+// Opens a web page in the browser.
+bool OpenLink(HWND owner, const std::wstring& link);
+
 #endif  // RUNNER_MEDIA_CONTROLS_H_

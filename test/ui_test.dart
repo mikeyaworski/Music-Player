@@ -503,6 +503,40 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('notes songs to download later', (t) async {
+    await start(t);
+    final opened = <Object?>[];
+    const system = MethodChannel('music_player/windows');
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(system, (call) async {
+      if (call.method == 'openLink') opened.add(call.arguments);
+      return call.method == 'openLink' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(system, null));
+
+    await t.tap(find.text('Download later'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Simon & Garfunkel #1?');
+    await t.tap(find.text('Add'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'that song from the café');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    await shot(t, 'later');
+
+    await t.tap(find.text('Simon & Garfunkel #1?'));
+    await t.pumpAndSettle();
+    final link = Uri.parse(opened.single! as String);
+    expect(link.origin + link.path, 'https://www.youtube.com/results');
+    expect(link.queryParameters, {'search_query': 'Simon & Garfunkel #1?'});
+    expect(link.fragment, isEmpty);
+
+    await t.tap(find.byTooltip('Remove').first);
+    await t.pumpAndSettle();
+    expect(app.playlists.later, ['that song from the café']);
+    await finish(t);
+  });
+
   testWidgets('settings, song menu and accents', (t) async {
     await start(t);
     await t.tap(find.text('Two'), buttons: kSecondaryButton);
@@ -571,6 +605,11 @@ void main() {
     await t.tap(find.text('Queue'));
     await t.pumpAndSettle();
     await shot(t, 'phone_queue');
+    await t.tap(find.text('Download later'));
+    await t.pumpAndSettle();
+    app.playlists.addLater('A song from the radio');
+    await t.pumpAndSettle();
+    await shot(t, 'phone_later');
     await finish(t);
   });
 }

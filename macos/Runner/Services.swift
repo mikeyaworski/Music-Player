@@ -50,6 +50,9 @@ final class Services {
         case "pickFile": ZipFile.pick { result($0) }
         case "pickSaveFile": ZipFile.pickNew(named: path) { result($0) }
         case "openFolder": result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
+        case "openLink":
+          let link = URL(string: path)
+          result(link?.scheme == "https" && NSWorkspace.shared.open(link!))
         case "showInFolder":
           let exists = FileManager.default.fileExists(atPath: path)
           if exists {
