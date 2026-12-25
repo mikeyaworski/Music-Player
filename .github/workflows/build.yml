@@ -136,7 +136,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          { flutter build apk --release
+          { flutter build apk --release --target-platform android-arm64
             mv build/app/outputs/flutter-apk/app-release.apk music-player-android.apk
             $(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner verify --print-certs music-player-android.apk
           } 2>&1 | tee log-android.txt

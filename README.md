@@ -43,7 +43,10 @@ Run `create-shortcut.bat` to get a `Music Player` shortcut to it in this folder.
 
 Android also needs the Android SDK and JDK 17 or later:
 
-    flutter build apk --release
+    flutter build apk --release --target-platform android-arm64
+
+This is for 64-bit ARM phones only. Without `--target-platform` the APK also holds
+copies for old 32-bit phones and x86 emulators, and is almost three times as big.
 
 The result is `build/app/outputs/flutter-apk/app-release.apk`. It is signed for
 testing only: Android won't install it over a release, or the other way around.
