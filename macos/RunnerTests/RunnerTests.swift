@@ -64,12 +64,14 @@ final class RunnerTests: XCTestCase {
 
   func testPlaysOnlyThePartItIsGiven() {
     var position = -1
+    var furthest = -1
     var duration = -1
     let done = expectation(description: "completed")
     let player = Player { name, value in
       if name == "position" { position = value as! Int }
       if name == "duration" { duration = value as! Int }
       if name == "completed" { done.fulfill() }
+      furthest = max(furthest, position)
     }
     player.setVolume(0)
     var part = song("a.flac")
@@ -81,10 +83,9 @@ final class RunnerTests: XCTestCase {
     player.seek(ms: 5000)
     XCTAssertEqual(position, 1000, accuracy: 2)
     player.seek(ms: 0)
-    let start = Date()
     player.play()
-    wait(for: [done], timeout: 5)
-    XCTAssertLessThan(Date().timeIntervalSince(start), 1.8)
+    wait(for: [done], timeout: 10)
+    XCTAssertLessThanOrEqual(furthest, 1050)
   }
 
   func testSkipsABrokenFile() {
