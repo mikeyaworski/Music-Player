@@ -369,43 +369,50 @@ List<Song> sortSongs(List<Song> songs, SortBy by) {
 }
 
 /// What was typed into a search box: words that must all occur in the song,
-/// or `artist:name` to look at the artist only. With quotes, as in
+/// or `artist:name` or `album:name` to look only there. With quotes, as in
 /// `artist:"name"`, it has to be the whole name and not just a part of it.
 class SongSearch {
   final List<String> _words;
-  final RegExp? _artist;
-  SongSearch._(this._words, this._artist);
+  final RegExp? _artist, _album;
+  SongSearch._(this._words, [this._artist, this._album]);
 
   factory SongSearch(String query) {
     final typed = fold(query).trim();
-    if (!typed.startsWith('artist:')) {
-      return SongSearch._(_split(typed), null);
-    }
-    final name = typed.substring(7).trim();
-    if (name.length > 2 && name.startsWith('"') && name.endsWith('"')) {
+    if (typed.startsWith('artist:')) {
       // One of several artists counts too: "Queen, David Bowie".
       const between = r'\s*[,;&/·]\s*|\s+(?:feat|ft|featuring|x)\b\.?\s*';
-      final exact = RegExp.escape(name.substring(1, name.length - 1).trim());
-      return SongSearch._(
-        const [],
-        RegExp('(?:^\\s*|$between)$exact(?:\\s*\$|$between)'),
-      );
+      return SongSearch._(const [], _name(typed.substring(7), between));
     }
-    return SongSearch._(const [], RegExp(RegExp.escape(name)));
+    if (typed.startsWith('album:')) {
+      return SongSearch._(const [], null, _name(typed.substring(6)));
+    }
+    return SongSearch._(_split(typed));
+  }
+
+  static RegExp _name(String typed, [String? between]) {
+    final name = typed.trim();
+    if (name.length < 3 || !name.startsWith('"') || !name.endsWith('"')) {
+      return RegExp(RegExp.escape(name));
+    }
+    final exact = RegExp.escape(name.substring(1, name.length - 1).trim());
+    final or = between == null ? '' : '|$between';
+    return RegExp('(?:^\\s*$or)$exact(?:\\s*\$$or)');
   }
 
   static String forArtist(String artist) => 'artist:"$artist"';
+  static String forAlbum(String album) => 'album:"$album"';
 
   static List<String> _split(String s) =>
       s.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
 
-  bool get isEmpty => _words.isEmpty && _artist == null;
+  bool get isEmpty => _words.isEmpty && _artist == null && _album == null;
 
   bool matches(Song song) =>
       _artist?.hasMatch(song.artistKey) ??
+      _album?.hasMatch(song.albumKey) ??
       _words.every(song.searchText.contains);
 
   /// For a playlist line whose song isn't here, so that only a label is known.
   bool matchesLabel(String label) =>
-      _artist == null && _words.every(fold(label).contains);
+      _artist == null && _album == null && _words.every(fold(label).contains);
 }

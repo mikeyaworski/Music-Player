@@ -1,19 +1,18 @@
-import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../core/play_queue.dart';
-import '../core/song.dart';
 import '../platform.dart' as platform;
 import '../player.dart';
 import 'dialogs.dart';
+import 'song_links.dart';
 import 'theme.dart';
 
 /// Playback controls along the bottom of the window.
 class PlayerBar extends StatelessWidget {
   final bool wide;
-  final void Function(String artist) onArtist;
-  const PlayerBar({super.key, required this.wide, required this.onArtist});
+  final void Function(String query) onSearch;
+  const PlayerBar({super.key, required this.wide, required this.onSearch});
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +32,7 @@ class PlayerBar extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
     child: Row(
       children: [
-        Expanded(flex: 3, child: _Title(app.player, onArtist: onArtist)),
+        Expanded(flex: 3, child: _Title(app.player, onSearch: onSearch)),
         Expanded(
           flex: 5,
           child: Column(
@@ -152,9 +151,9 @@ class PlayerBar extends StatelessWidget {
                   _Title(
                     player,
                     large: true,
-                    onArtist: (artist) {
+                    onSearch: (query) {
                       Navigator.pop(context);
-                      onArtist(artist);
+                      onSearch(query);
                     },
                   ),
                   const SizedBox(height: 28),
@@ -174,8 +173,8 @@ class _Title extends StatelessWidget {
   final bool large;
 
   /// Left out where a tap on the artist should do the same as next to it.
-  final void Function(String artist)? onArtist;
-  const _Title(this.player, {this.large = false, this.onArtist});
+  final void Function(String query)? onSearch;
+  const _Title(this.player, {this.large = false, this.onSearch});
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +196,15 @@ class _Title extends StatelessWidget {
               : text.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
         ),
         if (song != null && song.subtitle.isNotEmpty)
-          _Subtitle(song, large: large, onArtist: onArtist),
+          SongLinks(
+            song,
+            onSearch: onSearch,
+            maxLines: large ? 2 : 1,
+            textAlign: large ? TextAlign.center : null,
+            style: text.bodyMedium!.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
       ],
     );
     if (song == null) return title;
@@ -212,65 +219,6 @@ class _Title extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: title,
       ),
-    );
-  }
-}
-
-/// The artist, which can be clicked, and the album.
-class _Subtitle extends StatefulWidget {
-  final Song song;
-  final bool large;
-  final void Function(String artist)? onArtist;
-  const _Subtitle(this.song, {required this.large, required this.onArtist});
-  @override
-  State<_Subtitle> createState() => _SubtitleState();
-}
-
-class _SubtitleState extends State<_Subtitle> {
-  late final _tap = TapGestureRecognizer()
-    ..onTap = () => widget.onArtist?.call(widget.song.artist);
-  bool _hover = false;
-
-  @override
-  void dispose() {
-    _tap.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final song = widget.song, large = widget.large;
-    final link = widget.onArtist != null && song.artist.isNotEmpty;
-    return Text.rich(
-      TextSpan(
-        children: [
-          if (link)
-            TextSpan(
-              text: song.artist,
-              recognizer: _tap,
-              mouseCursor: SystemMouseCursors.click,
-              onEnter: (_) => setState(() => _hover = true),
-              onExit: (_) => setState(() => _hover = false),
-              style: _hover
-                  ? const TextStyle(
-                      color: Colors.white,
-                      decoration: TextDecoration.underline,
-                      decorationColor: Colors.white,
-                    )
-                  : null,
-            ),
-          TextSpan(
-            text: link
-                ? song.subtitle.substring(song.artist.length)
-                : song.subtitle,
-          ),
-        ],
-      ),
-      maxLines: large ? 2 : 1,
-      textAlign: large ? TextAlign.center : null,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.bodyMedium!
-          .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
     );
   }
 }

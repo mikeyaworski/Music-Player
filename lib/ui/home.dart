@@ -57,9 +57,10 @@ class _HomeState extends State<Home> {
     _search.clear();
   });
 
-  void _showArtist(String artist) {
+  /// Shows the songs that match, such as those of an artist.
+  void _show(String query) {
     _go(_Tab.songs);
-    _search.text = SongSearch.forArtist(artist);
+    _search.text = query;
   }
 
   @override
@@ -117,7 +118,7 @@ class _HomeState extends State<Home> {
                   ],
                 ),
               ),
-              PlayerBar(wide: true, onArtist: _showArtist),
+              PlayerBar(wide: true, onSearch: _show),
               const SizedBox(height: 8),
             ],
           ),
@@ -139,7 +140,7 @@ class _HomeState extends State<Home> {
             children: [
               _header(context, playlist, narrow: true),
               Expanded(child: _content(context, playlist, narrow: true)),
-              PlayerBar(wide: false, onArtist: _showArtist),
+              PlayerBar(wide: false, onSearch: _show),
             ],
           ),
         ),
@@ -739,6 +740,7 @@ class _HomeState extends State<Home> {
         final songs = _filtered(app);
         return SongList(
           key: const ValueKey('songs'),
+          onSearch: _show,
           rows: [for (var i = 0; i < songs.length; i++) SongRow(songs[i], i)],
           empty: Text(
             _search.text.isNotEmpty
@@ -773,6 +775,7 @@ class _HomeState extends State<Home> {
         }
         return SongList(
           key: ValueKey('playlist ${playlist.name}'),
+          onSearch: _show,
           rows: rows,
           playlist: playlist,
           reorderable: search.isEmpty,

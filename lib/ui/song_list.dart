@@ -9,6 +9,7 @@ import '../core/song.dart';
 import '../platform.dart' as platform;
 import 'dialogs.dart';
 import 'drag_item.dart';
+import 'song_links.dart';
 import 'theme.dart';
 
 /// One row: a song, or a playlist line whose song isn't on this device.
@@ -41,9 +42,13 @@ class SongList extends StatefulWidget {
   final Playlist? playlist;
   final bool reorderable;
   final Widget empty;
+
+  /// Called with a search when an artist or album is clicked.
+  final void Function(String query) onSearch;
   const SongList({
     super.key,
     required this.rows,
+    required this.onSearch,
     required this.empty,
     this.playlist,
     this.reorderable = false,
@@ -339,6 +344,8 @@ class _SongListState extends State<SongList> {
       onTap: () => _tap(i),
       onPlay: () => isCurrent ? player.toggle() : _play(i),
       onMenu: (at) => _menu(at, i),
+      // On a phone, a tap anywhere on the row plays the song.
+      onSearch: _mouse ? widget.onSearch : null,
     );
     return _mouse ? _draggable(context, i, child) : child;
   }
@@ -457,6 +464,7 @@ class _Row extends StatefulWidget {
   final int? dragIndex;
   final VoidCallback onTap, onPlay;
   final void Function(Offset) onMenu;
+  final void Function(String query)? onSearch;
   const _Row({
     super.key,
     required this.row,
@@ -471,6 +479,7 @@ class _Row extends StatefulWidget {
     required this.onTap,
     required this.onPlay,
     required this.onMenu,
+    required this.onSearch,
   });
 
   @override
@@ -493,6 +502,16 @@ class _RowState extends State<_Row> {
     const missing = 'Not on this device';
     Widget cell(String s) =>
         Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: faint);
+    Widget links({bool artist = true, bool album = true}) => song == null
+        ? cell(artist ? missing : '')
+        : SongLinks(
+            song,
+            artist: artist,
+            album: album,
+            onSearch: w.onSearch,
+            onSelect: w.onTap,
+            style: faint,
+          );
     final title = Text(
       w.row.title,
       maxLines: 1,
@@ -606,8 +625,8 @@ class _RowState extends State<_Row> {
               ? _columns(
                   number: w.mouse ? playButton : tick ?? cell('${w.number}'),
                   title: title,
-                  artist: cell(song?.artist ?? missing),
-                  album: cell(song?.album ?? ''),
+                  artist: links(album: false),
+                  album: links(artist: false),
                   time: time,
                   actions: actions,
                 )
@@ -630,7 +649,7 @@ class _RowState extends State<_Row> {
                             title,
                             if ((song?.subtitle ?? missing).isNotEmpty) ...[
                               const SizedBox(height: 2),
-                              cell(song?.subtitle ?? missing),
+                              links(),
                             ],
                           ],
                         ),

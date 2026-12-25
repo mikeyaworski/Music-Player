@@ -27,6 +27,11 @@ void main() {
     for (final s in songs.where((s) => s.artist.isNotEmpty)) {
       expect(find(SongSearch.forArtist(s.artist)), contains(s.title));
     }
+    final live = Song(path: 'a', title: 'x', artist: 'y', album: 'Live, 1999');
+    expect(SongSearch(SongSearch.forAlbum('Live, 1999')).matches(live), true);
+    expect(SongSearch(SongSearch.forAlbum('Live')).matches(live), false);
+    expect(SongSearch('album:live').matches(live), true);
+    expect(SongSearch('album:y').matches(live), false);
     expect(find(''), hasLength(songs.length));
     expect(find('artist:'), hasLength(songs.length));
   });

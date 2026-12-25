@@ -240,6 +240,55 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('artists and albums in a list are links', (t) async {
+    await start(t);
+    final field = find.byType(TextField);
+    String typed() => t.widget<TextField>(field).controller!.text;
+    final artist = find.text('Björk', findRichText: true);
+    final album = find.textContaining('Album', findRichText: true).last;
+    Future<void> click(Offset at) async {
+      await t.tapAt(at, kind: PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+    }
+
+    Offset on(Finder f) => t.getTopLeft(f) + const Offset(8, 8);
+
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(on(artist));
+    await t.pumpAndSettle(); // Hangs if hovering keeps on rebuilding.
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.click,
+    );
+    await shot(t, 'list_artist');
+    await mouse.removePointer();
+
+    // Next to the name, and with Ctrl, a click still selects.
+    await click(t.getTopLeft(artist) + const Offset(150, 8));
+    expect(selected(t), {'Café del Mar'});
+    await t.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await click(on(artist));
+    await t.sendKeyUpEvent(LogicalKeyboardKey.control);
+    expect(selected(t), isEmpty);
+    expect(typed(), '');
+
+    await click(on(artist));
+    expect(typed(), 'artist:"Björk"');
+    expect(find.text('Two'), findsNothing);
+
+    // From a playlist, it shows all songs of the album.
+    await t.tap(find.text('Road trip'));
+    await t.pumpAndSettle();
+    expect(typed(), '');
+    await click(on(album));
+    expect(typed(), startsWith('album:"'));
+    expect(find.text('Café del Mar'), findsOneWidget);
+    expect(find.text('Two'), findsNothing);
+    expect(app.player.hasSong, isFalse);
+    await finish(t);
+  });
+
   testWidgets('clicking selects like a file manager', (t) async {
     await start(t);
     Future<void> click(String name, [LogicalKeyboardKey? key]) async {
