@@ -29,7 +29,8 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Build
         run: |
-          flutter build macos --release
+          set -o pipefail
+          flutter build macos --release 2>&1 | tee log-macos.txt
       - name: Test
         run: |
           flutter build macos --debug
@@ -38,14 +39,22 @@ jobs:
       - name: Pack
         run: |
           app=build/macos/Build/Products/Release/music_player.app
-          codesign -d --entitlements - "$app"
-          lipo -archs "$app/Contents/MacOS/music_player"
-          mv "$app" "Music Player.app"
-          ditto -c -k --keepParent "Music Player.app" music-player-macos.zip
+          { codesign --verify --deep --strict "$app" && echo "signature ok"
+            lipo -archs "$app/Contents/MacOS/music_player"; } 2>&1 | tee -a log-macos.txt
+          mkdir dmg
+          mv "$app" "dmg/Music Player.app"
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Music Player" -srcfolder dmg -format UDZO \
+            music-player-macos-arm64.dmg 2>&1 | tee -a log-macos.txt
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: music-player-macos.zip
+          path: music-player-macos-arm64.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-macos
+          path: log-macos.txt
 
   windows:
     runs-on: windows-2022
@@ -58,16 +67,22 @@ jobs:
           echo 'C:\flutter\bin' >> "$GITHUB_PATH"
       - name: Build and test
         run: |
-          flutter build windows --release && flutter analyze && flutter test
+          set -o pipefail
+          { flutter build windows --release && flutter analyze && flutter test; } 2>&1 | tee log-windows.txt
       - name: Pack
         shell: pwsh
         run: |
           Rename-Item build/windows/x64/runner/Release "Music Player"
-          Compress-Archive "build/windows/x64/runner/Music Player" music-player-windows.zip
+          Compress-Archive "build/windows/x64/runner/Music Player" music-player-windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: music-player-windows.zip
+          path: music-player-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-windows
+          path: log-windows.txt
 
   android:
     runs-on: ubuntu-latest
@@ -90,20 +105,29 @@ jobs:
           PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$KEY" ] && [ -n "$PASSWORD" ]; then
-            mkdir -m 700 ~/.music-player-signing
-            echo "$KEY" | base64 -d > ~/.music-player-signing/release.jks
-            echo "$PASSWORD" > ~/.music-player-signing/password.txt
+            echo "$KEY" | base64 -di > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEY_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "::error::Add the secrets ANDROID_KEY and ANDROID_KEY_PASSWORD first; see README.md"; exit 1
           fi
       - name: Build
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release
-          mv build/app/outputs/flutter-apk/app-release.apk music-player-android.apk
+          set -o pipefail
+          { flutter build apk --release
+            mv build/app/outputs/flutter-apk/app-release.apk music-player-android.apk
+            $(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner verify --print-certs music-player-android.apk
+          } 2>&1 | tee log-android.txt
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: music-player-android.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-android
+          path: log-android.txt
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
@@ -112,6 +136,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: "{macos,windows,android}"
           merge-multiple: true
       - name: Publish
         env:
@@ -119,3 +144,26 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "Music Player $GITHUB_REF_NAME" --generate-notes music-player-*
+
+  # Temporary: makes the outcome readable with plain git.
+  report:
+    if: always()
+    needs: [macos, windows, android, release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: log-*
+          path: logs
+          merge-multiple: true
+        continue-on-error: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p logs; echo "$RESULTS" > logs/results.txt
+          gh release view "$GITHUB_REF_NAME" --json url,isDraft,assets > logs/release.txt 2>&1 || true
+          git config user.name ci; git config user.email ci@localhost
+          git checkout -q --orphan log; git rm -rqf --cached .
+          git add -f logs; git commit -qm log; git push -qf origin HEAD:refs/ci/report

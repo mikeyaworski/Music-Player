@@ -4,9 +4,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The release key is kept outside the project; see README.md.
-val signingDir = File(System.getProperty("user.home"), ".music-player-signing")
-val hasReleaseKey = File(signingDir, "release.jks").exists()
+// Set by the GitHub build, which is the only place that signs releases.
+val releaseKey: String? = System.getenv("ANDROID_KEY_FILE")
 
 android {
     namespace = "com.offlinemusic.music_player"
@@ -34,11 +33,11 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseKey) {
+        if (releaseKey != null) {
             create("release") {
-                storeFile = File(signingDir, "release.jks")
-                storePassword = File(signingDir, "password.txt").readText().trim()
-                keyAlias = "music-player"
+                storeFile = File(releaseKey)
+                storePassword = System.getenv("ANDROID_KEY_PASSWORD")
+                keyAlias = "release"
                 keyPassword = storePassword
             }
         }
@@ -46,8 +45,8 @@ android {
 
     buildTypes {
         release {
-            // Without the key, such as on another computer, the app still builds.
-            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            // Elsewhere the app is signed for testing only.
+            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
         }
     }
 }
