@@ -166,7 +166,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "Music Player $GITHUB_REF_NAME" --generate-notes music-player-*
 
-  # Temporary: makes the outcome readable with plain git.
+  # Saves the outcome and logs under refs/ci/report, readable with plain git:
+  # git fetch origin refs/ci/report && git show FETCH_HEAD:logs/release.txt
   report:
     if: always()
     needs: [signing, macos, windows, android, release]
