@@ -53,7 +53,7 @@ private struct R128 {
   private var energy = 0.0
   private var peak = 0.0
   private let rate: Double
-  private var count = 0  // Frames so far.
+  private var heard = 0  // Frames so far.
   private var firstSound = -1
   private var lastSound = -1
 
@@ -82,13 +82,13 @@ private struct R128 {
         let x = Double(data[ch][i])
         peak = max(peak, abs(x))
         if abs(x) > 0.00316 {
-          if firstSound < 0 { firstSound = count }
-          lastSound = count
+          if firstSound < 0 { firstSound = heard }
+          lastSound = heard
         }
         let y = highPass.run(ch, shelf.run(ch, x))
         energy += y * y
       }
-      count += 1
+      heard += 1
       frames += 1
       if frames == stepFrames {
         steps.append(energy / Double(stepFrames))
@@ -107,7 +107,7 @@ private struct R128 {
     if audible.isEmpty { return [-70, -70, 0, 0] }
     let gate = lufs(average(audible)) - 10
     let level = lufs(average(audible.filter { lufs($0) > gate }))
-    let end = Double(count - lastSound) > rate ? Double(lastSound) * 1000 / rate : 0
+    let end = Double(heard - lastSound) > rate ? Double(lastSound) * 1000 / rate : 0
     return [
       level, peak > 0 ? 20 * log10(peak) : -70, Double(max(firstSound, 0)) * 1000 / rate, end,
     ]
