@@ -240,6 +240,24 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('dragging the playing song onto a playlist adds it', (t) async {
+    await start(t);
+    await play(t, 'Two');
+    await t.tap(find.text('Queue'));
+    await t.pumpAndSettle();
+    final title = find.descendant(
+      of: find.byType(PlayerBar),
+      matching: find.text('Two'),
+    );
+    final g = await dragFrom(t, title, t.getCenter(find.text('Road trip')));
+    await shot(t, 'bar_drag');
+    await g.up();
+    await t.pumpAndSettle();
+    expect(entries('Road trip'), ['One.mp3', 'Two.mp3']);
+    expect(app.player.current!.path, 'Two.mp3');
+    await finish(t);
+  });
+
   testWidgets('likes songs', (t) async {
     await start(t);
     await play(t, 'Two');

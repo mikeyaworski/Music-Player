@@ -5,8 +5,10 @@ import '../core/play_queue.dart';
 import '../platform.dart' as platform;
 import '../player.dart';
 import 'dialogs.dart';
+import 'drag_item.dart';
 import 'like_button.dart';
 import 'song_links.dart';
+import 'song_list.dart';
 import 'theme.dart';
 
 /// Playback controls along the bottom of the window.
@@ -212,7 +214,7 @@ class _Title extends StatelessWidget {
       ],
     );
     if (song == null) return title;
-    return GestureDetector(
+    final area = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onSecondaryTapUp: (d) => showSongMenu(context, d.globalPosition, song),
       // Touch and hold is a phone's right-click.
@@ -235,6 +237,13 @@ class _Title extends StatelessWidget {
                 ],
               ),
       ),
+    );
+    // Only the wide layout shows playlists to drop it on.
+    if (large || onSearch == null || platform.isPhone) return area;
+    return DragItem(
+      data: SongDrag([song], null, const {}),
+      label: song.title,
+      child: area,
     );
   }
 }
