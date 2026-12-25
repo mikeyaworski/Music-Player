@@ -46,6 +46,19 @@ class YoutubeLink {
     }
     return YoutubeLink._(video, playlist);
   }
+
+  /// Reads links that are separated by spaces, commas or new lines.
+  static List<YoutubeLink> all(String input) {
+    final parts = input.split(RegExp(r'[\s,]+')).where((s) => s.isNotEmpty);
+    if (parts.length < 2) return [YoutubeLink(input)];
+    return parts.map((part) {
+      try {
+        return YoutubeLink(part);
+      } on ImportProblem catch (e) {
+        throw ImportProblem('$part: ${e.message}');
+      }
+    }).toList();
+  }
 }
 
 final _videoId = RegExp(r'^[A-Za-z0-9_-]{11}$');
@@ -198,7 +211,7 @@ class VideoTags {
 /// never connects to the internet.
 class YoutubeImport extends ChangeNotifier {
   bool running = false, _cancelled = false;
-  String status = '', playlistName = '';
+  String status = '';
   String? problem;
   int done = 0, total = 0;
   double fraction = 0;
@@ -219,9 +232,6 @@ class YoutubeImport extends ChangeNotifier {
 
   /// How many entries of the playlist are a video it already had.
   int repeats = 0;
-
-  /// YouTube IDs in playlist order.
-  List<String> ids = const [];
   Process? _process;
 
   /// Tests put stand-ins for yt-dlp and ffmpeg here.
@@ -243,14 +253,16 @@ class YoutubeImport extends ChangeNotifier {
 
   double get progress => total == 0 ? 0 : (done + fraction) / total;
 
-  /// Returns true if it ran to the end. [have] holds the IDs already there.
-  /// A link to a video in a playlist gets just that video, unless
-  /// [wholePlaylist] is set.
+  /// Imports everything that [links] lead to, one after the other. Returns true
+  /// if it ran to the end. [have] holds the IDs already there. A link to a video
+  /// in a playlist gets just that video, unless [wholePlaylist] is set.
+  /// [onPlaylist] gets each playlist's videos in order, once they are done.
   Future<bool> run(
-    String link,
+    String links,
     String folder,
     Set<String> have, {
     bool wholePlaylist = false,
+    Future<void> Function(String name, List<String> ids)? onPlaylist,
   }) async {
     if (running) return false;
     running = true;
@@ -258,47 +270,71 @@ class YoutubeImport extends ChangeNotifier {
     problem = null;
     failures.clear();
     log.clear();
-    playlistName = '';
-    ids = const [];
     done = total = added = alreadyHere = repeats = 0;
     fraction = 0;
     status = 'Getting ready…';
     notifyListeners();
     Directory? temp;
     try {
-      final target = YoutubeLink(link);
-      if (target.playlist == null) wholePlaylist = false;
+      final targets = YoutubeLink.all(links);
       temp = Directory.systemTemp.createTempSync('music-player-import');
       await _need('yt-dlp', ['--version'], temp);
       await _need('ffmpeg', ['-version'], temp);
 
-      final single = !wholePlaylist && target.video != null;
-      final entries = single
-          ? [(id: target.video!, title: 'Downloading the song…')]
-          : await _list(target.playlist!, temp);
+      // First look up what there is to do, so that the progress covers it all.
+      final lists = <({String? name, List<String> ids})>[];
+      final titles = <String, String>{};
+      final problems = <String>[];
+      var entryCount = 0;
+      for (final target in targets) {
+        final playlist = target.playlist;
+        if (playlist == null || target.video != null && !wholePlaylist) {
+          lists.add((name: null, ids: [target.video!]));
+          entryCount++;
+          continue;
+        }
+        try {
+          final (:name, :entries) = await _list(playlist, temp);
+          if (_cancelled) return false;
+          entryCount += entries.length;
+          titles.addAll({for (final e in entries) e.id: e.title});
+          lists.add((
+            name: name,
+            ids: {for (final e in entries) e.id}.toList(),
+          ));
+        } on ImportProblem catch (e) {
+          if (targets.length == 1) rethrow;
+          problems.add('Playlist $playlist: ${e.message}'); // Do the others.
+        }
+      }
       if (_cancelled) return false;
-      ids = {for (final e in entries) e.id}.toList();
-      repeats = entries.length - ids.length;
-      final titles = {for (final e in entries) e.id: e.title};
-      final missing = ids.where((id) => !have.contains(id)).toList();
-      alreadyHere = ids.length - missing.length;
+      if (problems.isNotEmpty) problem = problems.join('\n');
+      final all = {for (final l in lists) ...l.ids};
+      final missing = {...all.where((id) => !have.contains(id))};
+      repeats = entryCount - all.length;
+      alreadyHere = all.length - missing.length;
       total = missing.length;
 
-      for (final id in missing) {
-        if (_cancelled) return false;
-        status = titles[id]!;
-        fraction = 0;
-        notifyListeners();
-        try {
-          await _download(id, folder, temp);
-          if (!_cancelled) added++;
-        } on ImportProblem catch (e) {
-          if (single) rethrow;
-          if (!_cancelled) {
-            failures.add((title: titles[id]!, reason: e.message));
+      for (final (:name, :ids) in lists) {
+        for (final id in ids) {
+          if (!missing.remove(id)) continue; // Here, or tried already.
+          if (_cancelled) return false;
+          status = titles[id] ?? 'Downloading the song…';
+          fraction = 0;
+          notifyListeners();
+          try {
+            await _download(id, folder, temp);
+            if (!_cancelled) added++;
+          } on ImportProblem catch (e) {
+            if (targets.length == 1 && titles.isEmpty) rethrow;
+            if (!_cancelled) {
+              failures.add((title: titles[id] ?? id, reason: e.message));
+            }
           }
+          done++;
         }
-        done++;
+        if (_cancelled) return false;
+        if (name != null) await onPlaylist?.call(name, ids);
       }
       return !_cancelled;
     } on ImportProblem catch (e) {
@@ -323,7 +359,7 @@ class YoutubeImport extends ChangeNotifier {
   }
 
   /// Reads which videos a playlist has, and its name.
-  Future<List<({String id, String title})>> _list(
+  Future<({String name, List<({String id, String title})> entries})> _list(
     String playlist,
     Directory temp,
   ) async {
@@ -339,10 +375,11 @@ class YoutubeImport extends ChangeNotifier {
       // The answer is a single line in between the messages.
       onLine: (line) => line.startsWith('{') ? json = line : _log(line),
     );
-    if (_cancelled) return const [];
+    if (_cancelled) {
+      return (name: '', entries: const <({String id, String title})>[]);
+    }
     if (listing.code != 0) throw ImportProblem(_reason(listing.errors));
     final list = jsonDecode(json) as Map<String, dynamic>;
-    playlistName = '${list['title'] ?? ''}'.trim();
     final entries = [
       for (final e in list['entries'] as List)
         if (_videoId.hasMatch('${e['id']}'))
@@ -353,7 +390,7 @@ class YoutubeImport extends ChangeNotifier {
         'No videos were found in that playlist. It may be empty or private.',
       );
     }
-    return entries;
+    return (name: '${list['title'] ?? ''}'.trim(), entries: entries);
   }
 
   Future<void> _download(String id, String folder, Directory temp) async {

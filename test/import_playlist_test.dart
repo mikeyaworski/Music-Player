@@ -55,6 +55,15 @@ Future<Process> _fakeTool(
     return _Done('', '');
   }
   if (args.contains('--dump-single-json')) {
+    if (args.last.endsWith('PLgone')) {
+      return _Done('', 'ERROR: No such playlist');
+    }
+    if (args.last.endsWith('PLother')) {
+      final entries = [
+        for (final n in [5, 1]) {'id': 'video00000$n', 'title': 'Song $n'},
+      ];
+      return _Done(jsonEncode({'title': 'Other', 'entries': entries}), '');
+    }
     final entries = [
       for (final n in [4, 2, 1, 2, 3])
         {
@@ -104,10 +113,10 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Future<void> import() =>
-      app.importFromYoutube(link, wholePlaylist: false, makePlaylist: true);
-  List<String?>? made() => app.playlists
-      .named('Favorites')
+  Future<void> import([String links = link]) =>
+      app.importFromYoutube(links, wholePlaylist: false, makePlaylist: true);
+  List<String?>? made([String name = 'Favorites']) => app.playlists
+      .named(name)
       ?.entries
       .map((e) => youtubeIdOf(e.path))
       .toList();
@@ -155,5 +164,37 @@ void main() {
     expect(app.importer.failures, hasLength(2));
     expect(app.importer.failedSongs, ['Artist - Song 2']); // 3 is private.
     expect(made(), ['video000004', 'video000001']);
+  });
+
+  test('takes several playlists and videos at once', () async {
+    const other = 'https://www.youtube.com/playlist?list=PLother';
+    const gone = 'https://www.youtube.com/playlist?list=PLgone';
+    await import('$link\n$gone  https://youtu.be/video000006,$other\n');
+    // Six different videos; one is in both playlists, one twice in the first.
+    expect((app.importer.added, app.importer.repeats), (6, 2));
+    expect(made(), all);
+    expect(made('Other'), ['video000005', 'video000001']);
+    expect(app.playlists.playlists, hasLength(2));
+    expect(app.importer.problem, contains('PLgone: No such playlist'));
+
+    // One wrong link stops it before anything is downloaded.
+    await import('$other https://example.com/x');
+    expect(app.importer.problem, startsWith('https://example.com/x: '));
+    expect(app.importer.log, isEmpty);
+  });
+
+  test('stopping keeps the playlists that were finished', () async {
+    void stop() {
+      if (app.importer.done == 5) app.importer.cancel();
+    }
+
+    app.importer.addListener(stop);
+    await import(
+      '$link https://www.youtube.com/playlist?list=PLother '
+      'https://youtu.be/video000006',
+    );
+    app.importer.removeListener(stop);
+    expect(app.importer.added, 5);
+    expect(made(), all);
   });
 }

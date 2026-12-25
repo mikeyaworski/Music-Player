@@ -18,12 +18,12 @@ class _ImportDialogState extends State<_ImportDialog> {
   final _link = TextEditingController();
   bool _makePlaylist = true, _wholePlaylist = false;
 
-  /// Null until the field holds a usable link.
-  YoutubeLink? get _target {
+  /// Empty until the field holds nothing but usable links.
+  List<YoutubeLink> get _targets {
     try {
-      return YoutubeLink(_link.text);
+      return YoutubeLink.all(_link.text);
     } on ImportProblem {
-      return null;
+      return const [];
     }
   }
 
@@ -37,10 +37,11 @@ class _ImportDialogState extends State<_ImportDialog> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context), job = app.importer;
     final text = Theme.of(context).textTheme;
-    final target = _target;
-    final both = target?.video != null && target?.playlist != null;
-    final playlist =
-        target?.playlist != null && (target?.video == null || _wholePlaylist);
+    final targets = _targets;
+    final both = targets.any((t) => t.video != null && t.playlist != null);
+    final playlists = targets
+        .where((t) => t.playlist != null && (t.video == null || _wholePlaylist))
+        .length;
     void start() => app.importFromYoutube(
       _link.text,
       wholePlaylist: _wholePlaylist,
@@ -85,11 +86,19 @@ class _ImportDialogState extends State<_ImportDialog> {
                     TextField(
                       controller: _link,
                       autofocus: true,
+                      minLines: 1,
+                      maxLines: 6,
+                      // Enter starts the import; pasted lines stay lines.
+                      keyboardType: TextInputType.text,
+                      textInputAction: TextInputAction.done,
                       decoration: InputDecoration(
-                        labelText: 'Video or playlist link',
+                        labelText: 'Video or playlist links',
                         hintText: 'https://www.youtube.com/…',
+                        helperText: targets.length > 1
+                            ? '${targets.length} links'
+                            : 'For several, put a space or a new line between them.',
                         errorText: job.problem,
-                        errorMaxLines: 4,
+                        errorMaxLines: 8,
                       ),
                       onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => start(),
@@ -98,17 +107,25 @@ class _ImportDialogState extends State<_ImportDialog> {
                     if (both)
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Import the whole playlist'),
+                        title: Text(
+                          targets.length == 1
+                              ? 'Import the whole playlist'
+                              : 'Import whole playlists',
+                        ),
                         subtitle: const Text(
-                          'This link is to one video in a playlist.',
+                          'Instead of just the video that the link is to.',
                         ),
                         value: _wholePlaylist,
                         onChanged: (v) => setState(() => _wholePlaylist = v),
                       ),
-                    if (playlist)
+                    if (playlists > 0)
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Create a playlist too'),
+                        title: Text(
+                          playlists == 1
+                              ? 'Create a playlist too'
+                              : 'Create $playlists playlists too',
+                        ),
                         subtitle: const Text(
                           'With the same name and order as on YouTube.',
                         ),
@@ -217,8 +234,9 @@ class _KeepForLater extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                '${nameless == 1 ? '1 video is' : '$nameless videos are'} '
-                'private or deleted, so there is no name to look up.',
+                'YouTube gave no name for '
+                '${nameless == 1 ? '1 video, so it' : '$nameless videos, so they'} '
+                'can\'t be looked up.',
                 style: faint,
               ),
             ),

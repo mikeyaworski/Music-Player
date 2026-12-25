@@ -27,7 +27,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
   permission to withhold, so block `music_player.exe` in the firewall if you
   want it enforced. The one online feature is the Windows-only YouTube
   importer, which runs your own `yt-dlp`.
-- **The importer** takes a link to a video or a playlist. It needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
+- **The importer** takes links to videos and playlists, several at a time if you like. It needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
   `Artist - Title [video id]`, and videos whose id is already in the library
   are skipped.
 - **Media keys** on Windows are claimed while a song is loaded, so other

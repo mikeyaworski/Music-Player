@@ -548,11 +548,19 @@ void main() {
     ]);
     await t.tap(find.byTooltip('Import from YouTube'));
     await t.pumpAndSettle();
-    expect(
-      find.textContaining('1 video is private or deleted'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('no name for 1 video'), findsOneWidget);
     await shot(t, 'import_failed');
+    await t.enterText(
+      find.byType(TextField).last,
+      'https://youtu.be/video000001\n'
+      'https://www.youtube.com/playlist?list=PLabc '
+      'https://www.youtube.com/playlist?list=PLdef',
+    );
+    await t.pumpAndSettle();
+    expect(find.text('3 links'), findsOneWidget);
+    expect(find.text('Create 2 playlists too'), findsOneWidget);
+    await shot(t, 'import_links');
+
     await t.tap(find.text('Add'));
     await t.pumpAndSettle();
     expect(app.later.songs, ['Artist - One', 'Artist - Two']);

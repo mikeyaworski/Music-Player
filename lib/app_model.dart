@@ -161,8 +161,19 @@ class AppModel {
     if (claim != _claimed) platform.claimMediaKeys(_claimed = claim);
   }
 
+  Future<void> _findNewSongs() async {
+    // A scan that is already running may have missed the newest files.
+    while (library.scanning) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await library.refresh();
+    player.libraryChanged();
+    loudness.poke();
+  }
+
+  /// [links] can be several, separated by spaces or new lines.
   Future<void> importFromYoutube(
-    String link, {
+    String links, {
     required bool wholePlaylist,
     required bool makePlaylist,
   }) async {
@@ -171,23 +182,21 @@ class AppModel {
     Set<String> have() => {for (final s in library.songs) ?youtubeIdOf(s.path)};
     await library.refresh(); // Files may have been added since the last look.
     final finished = await importer.run(
-      link,
+      links,
       root,
       have(),
       wholePlaylist: wholePlaylist,
+      onPlaylist: (name, ids) async {
+        if (!makePlaylist || name.isEmpty || library.root != root) return;
+        await _findNewSongs();
+        final byId = {for (final s in library.songs) ?youtubeIdOf(s.path): s};
+        final songs = [for (final id in ids) ?byId[id]];
+        tryEdit(() => playlists.addMissing(name, songs));
+      },
     );
     if (library.root != root) return;
-    await library.refresh();
-    player.libraryChanged();
-    loudness.poke();
+    await _findNewSongs();
     if (!finished) return;
-    if (makePlaylist && importer.playlistName.isNotEmpty) {
-      final byId = {for (final s in library.songs) ?youtubeIdOf(s.path): s};
-      final songs = [for (final id in importer.ids) ?byId[id]];
-      if (!tryEdit(() => playlists.addMissing(importer.playlistName, songs))) {
-        return;
-      }
-    }
     say(
       'Import finished: ${importer.added} downloaded, '
       '${importer.alreadyHere} already here'
