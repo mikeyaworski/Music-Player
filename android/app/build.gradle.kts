@@ -36,7 +36,7 @@ android {
         if (releaseKey != null) {
             create("release") {
                 storeFile = File(releaseKey)
-                storePassword = System.getenv("ANDROID_KEY_PASSWORD")
+                storePassword = System.getenv("ANDROID_KEY_PASSWORD").trim()
                 keyAlias = "release"
                 keyPassword = storePassword
             }

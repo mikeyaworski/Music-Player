@@ -17,6 +17,30 @@ defaults:
     shell: bash
 
 jobs:
+  # Takes seconds, so a wrong secret doesn't waste a whole build.
+  signing:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the Android key
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          { if [ -z "$KEY" ] || [ -z "$PASSWORD" ]; then
+              echo "Add the secrets ANDROID_KEY and ANDROID_KEY_PASSWORD; see README.md"; exit 1
+            fi
+            echo "$KEY" | base64 -di > key.jks
+            echo "file: $(stat -c %s key.jks) bytes, $(sha256sum < key.jks)"
+            export PASSWORD=$(printf %s "$PASSWORD" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+            keytool -list -keystore key.jks -alias release -storepass:env PASSWORD
+          } 2>&1 | tee log-signing.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-signing
+          path: log-signing.txt
+
   macos:
     needs: android # Mac minutes cost the most, so fail elsewhere first.
     runs-on: macos-latest
@@ -57,6 +81,7 @@ jobs:
           path: log-macos.txt
 
   windows:
+    needs: signing
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -85,6 +110,7 @@ jobs:
           path: log-windows.txt
 
   android:
+    needs: signing
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -102,14 +128,9 @@ jobs:
       - name: Signing key
         env:
           KEY: ${{ secrets.ANDROID_KEY }}
-          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEY" ] && [ -n "$PASSWORD" ]; then
-            echo "$KEY" | base64 -di > "$RUNNER_TEMP/release.jks"
-            echo "ANDROID_KEY_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "::error::Add the secrets ANDROID_KEY and ANDROID_KEY_PASSWORD first; see README.md"; exit 1
-          fi
+          echo "$KEY" | base64 -di > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEY_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
       - name: Build
         env:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -148,7 +169,7 @@ jobs:
   # Temporary: makes the outcome readable with plain git.
   report:
     if: always()
-    needs: [macos, windows, android, release]
+    needs: [signing, macos, windows, android, release]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
