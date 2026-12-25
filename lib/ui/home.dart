@@ -741,10 +741,15 @@ class _HomeState extends State<Home> {
         return const LaterPage();
       case _Tab.songs:
         final songs = _filtered(app);
+        List<SongRow> rows(List<Song> songs) => [
+          for (var i = 0; i < songs.length; i++) SongRow(songs[i], i),
+        ];
+        final shown = rows(songs);
         return SongList(
           key: const ValueKey('songs'),
           onSearch: _show,
-          rows: [for (var i = 0; i < songs.length; i++) SongRow(songs[i], i)],
+          rows: shown,
+          all: identical(songs, _sorted) ? shown : rows(_sorted),
           empty: Text(
             _search.text.isNotEmpty
                 ? 'No songs match your search.'
@@ -765,21 +770,30 @@ class _HomeState extends State<Home> {
               : const Center(child: Text('Choose a playlist.'));
         }
         final search = SongSearch(_search.text);
-        final rows = <SongRow>[];
+        final all = <SongRow>[], rows = <SongRow>[];
+        final copies = <String, int>{};
         for (var i = 0; i < playlist.entries.length; i++) {
           final e = playlist.entries[i], song = app.library.find(e.path);
-          if (song == null) {
-            if (search.matchesLabel('${e.label} ${e.path}')) {
-              rows.add(SongRow.missing(e, i));
-            }
-          } else if (search.matches(song)) {
-            rows.add(SongRow(song, i));
+          final copy = copies.update(
+            song?.path ?? e.path,
+            (n) => n + 1,
+            ifAbsent: () => 0,
+          );
+          final row = song == null
+              ? SongRow.missing(e, i, copy)
+              : SongRow(song, i, copy);
+          all.add(row);
+          if (song == null
+              ? search.matchesLabel('${e.label} ${e.path}')
+              : search.matches(song)) {
+            rows.add(row);
           }
         }
         return SongList(
           key: ValueKey('playlist ${playlist.name}'),
           onSearch: _show,
           rows: rows,
+          all: all,
           playlist: playlist,
           reorderable: search.isEmpty,
           empty: Text(

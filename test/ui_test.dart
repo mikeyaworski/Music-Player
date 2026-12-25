@@ -545,6 +545,60 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('keeps the selection while searching', (t) async {
+    await start(t);
+    Future<void> search(String text) async {
+      await t.enterText(find.byType(TextField).first, text);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> add(String name) async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await t.tap(find.text(name).last, kind: PointerDeviceKind.mouse);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> menu(String name, String action) async {
+      await t.tap(find.text(name).last, buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      await t.tap(find.text(action));
+      await t.pumpAndSettle();
+    }
+
+    await search('four');
+    await add('Four');
+    expect(find.textContaining('not shown'), findsNothing);
+    await search('two');
+    expect(selected(t), isEmpty);
+    expect(find.text('1 selected, 1 not shown'), findsOneWidget);
+    await add('Two');
+    expect(find.text('2 selected, 1 not shown'), findsOneWidget);
+    await shot(t, 'selected_hidden');
+    await menu('Two', 'Add to queue'); // Also the one that isn't shown.
+    expect(app.player.queue.queued, ['Four.mp3', 'Two.mp3']);
+    await search('nothing like this');
+    expect(find.text('2 selected, 2 not shown'), findsOneWidget);
+    await search('');
+    expect(selected(t), {'Two', 'Four'});
+    expect(find.textContaining('not shown'), findsNothing);
+    await search('three');
+    await t.tap(find.text('Clear selection'));
+    await search('');
+    expect(selected(t), isEmpty);
+
+    // In a playlist, the right songs are removed.
+    await t.tap(find.text('Morning'));
+    await t.pumpAndSettle();
+    await search('two');
+    await add('Two');
+    await search('four');
+    await add('Four');
+    await menu('Four', 'Remove from playlist');
+    expect(entries('Morning'), ['Three.mp3']);
+    await finish(t);
+  });
+
   testWidgets('dragging a playlist moves it', (t) async {
     await start(t);
     final to = t.getCenter(find.text('Road trip')) + const Offset(0, 25);
@@ -594,6 +648,11 @@ void main() {
     await t.tap(find.text('Four'));
     await t.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, 'two');
+    await t.pumpAndSettle();
+    expect(find.text('2 selected, 1 not shown'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, '');
+    await t.pumpAndSettle();
     expect(app.player.hasSong, isFalse);
     await shot(t, 'phone_select');
     await t.tap(find.byTooltip('Add to queue'));

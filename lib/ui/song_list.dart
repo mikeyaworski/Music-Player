@@ -20,10 +20,18 @@ class SongRow {
 
   /// Position in the playlist, which differs from the row while searching.
   final int index;
-  SongRow(Song this.song, this.index) : title = song.title;
-  SongRow.missing(PlaylistEntry e, this.index)
+
+  /// Stays the same when the list is searched, sorted or changed.
+  final String key;
+
+  /// [copy] counts up if a playlist file has the same song several times.
+  SongRow(Song this.song, this.index, [int copy = 0])
+    : title = song.title,
+      key = '$copy ${song.path}';
+  SongRow.missing(PlaylistEntry e, this.index, [int copy = 0])
     : song = null,
-      title = e.label.isNotEmpty ? e.label : baseTitle(e.path);
+      title = e.label.isNotEmpty ? e.label : baseTitle(e.path),
+      key = '$copy ${e.path}';
 }
 
 /// Songs being dragged, and where from if that is a playlist.
@@ -39,6 +47,9 @@ class SongDrag {
 class SongList extends StatefulWidget {
   final List<SongRow> rows;
 
+  /// Also those that the search leaves out. They can still be selected.
+  final List<SongRow> all;
+
   /// Set when showing a playlist, which adds "remove".
   final Playlist? playlist;
   final bool reorderable;
@@ -49,6 +60,7 @@ class SongList extends StatefulWidget {
   const SongList({
     super.key,
     required this.rows,
+    required this.all,
     required this.onSearch,
     required this.empty,
     this.playlist,
@@ -62,10 +74,11 @@ class SongList extends StatefulWidget {
 class _SongListState extends State<SongList> {
   final _scroll = ScrollController();
   final _focus = FocusNode(debugLabel: 'songs');
-  final Set<int> _selected = {}; // Row numbers.
+  final Set<String> _selected = {}; // Keys of rows.
+  List<SongRow>? _chosenCache;
 
-  /// The row that a Shift-click selects from.
-  int? _anchor;
+  /// The key of the row that a Shift-click selects from.
+  String? _anchor;
 
   /// The row that a dragged song would land in front of.
   int? _dropAt;
@@ -81,19 +94,26 @@ class _SongListState extends State<SongList> {
   @override
   void didUpdateWidget(SongList old) {
     super.didUpdateWidget(old);
-    // Row numbers now mean other songs, so don't act on a stale selection.
-    if (old.rows.length != widget.rows.length ||
-        old.playlist?.name != widget.playlist?.name ||
-        !identical(old.rows, widget.rows) && _rowsDiffer(old.rows)) {
-      _forget();
+    _chosenCache = null;
+    if (old.playlist?.name != widget.playlist?.name) _forget();
+    // Songs that are gone would come back selected.
+    if (_selected.isNotEmpty) {
+      _selected.retainAll({for (final r in widget.all) r.key});
     }
   }
 
-  bool _rowsDiffer(List<SongRow> old) => _selected.any(
-    (i) =>
-        old[i].song?.path != widget.rows[i].song?.path ||
-        old[i].title != widget.rows[i].title,
-  );
+  /// The selected rows, in order, whether the search shows them or not.
+  List<SongRow> get _chosen => _chosenCache ??= _selected.isEmpty
+      ? const []
+      : [
+          for (final r in widget.all)
+            if (_selected.contains(r.key)) r,
+        ];
+
+  void _change(VoidCallback change) => setState(() {
+    change();
+    _chosenCache = null;
+  });
 
   @override
   void dispose() {
@@ -102,21 +122,22 @@ class _SongListState extends State<SongList> {
     super.dispose();
   }
 
-  void _toggle(int i) => setState(() {
-    if (!_selected.remove(i)) _selected.add(i);
-    _anchor = i;
+  void _toggle(int i) => _change(() {
+    final key = widget.rows[i].key;
+    if (!_selected.remove(key)) _selected.add(key);
+    _anchor = key;
   });
 
   void _forget() {
     _selected.clear();
     _anchor = null;
+    _chosenCache = null;
   }
 
-  void _clear() => setState(_forget);
+  void _clear() => _change(_forget);
 
-  void _selectAll() => setState(
-    () => _selected.addAll([for (var i = 0; i < widget.rows.length; i++) i]),
-  );
+  void _selectAll() =>
+      _change(() => _selected.addAll([for (final r in widget.rows) r.key]));
 
   void _tap(int i) {
     if (_mouse) return _click(i);
@@ -131,12 +152,15 @@ class _SongListState extends State<SongList> {
     _focus.requestFocus();
     final keys = HardwareKeyboard.instance;
     final add = keys.isControlPressed || keys.isMetaPressed;
-    final from = _anchor;
-    if (keys.isShiftPressed && from != null) {
-      setState(() {
+    // Not found if the search hides it.
+    final from = keys.isShiftPressed
+        ? widget.rows.indexWhere((r) => r.key == _anchor)
+        : -1;
+    if (from >= 0) {
+      _change(() {
         if (!add) _selected.clear();
         for (var k = min(from, i); k <= max(from, i); k++) {
-          _selected.add(k);
+          _selected.add(widget.rows[k].key);
         }
       });
     } else if (add) {
@@ -146,11 +170,11 @@ class _SongListState extends State<SongList> {
     }
   }
 
-  void _selectOnly(int i) => setState(() {
+  void _selectOnly(int i) => _change(() {
+    _anchor = widget.rows[i].key;
     _selected
       ..clear()
-      ..add(i);
-    _anchor = i;
+      ..add(_anchor!);
   });
 
   void _play(int i) {
@@ -163,11 +187,11 @@ class _SongListState extends State<SongList> {
   }
 
   /// What an action on [row] applies to: the selection, if it is part of it.
-  List<int> _targets(int row) =>
-      _selected.contains(row) ? (_selected.toList()..sort()) : [row];
+  List<SongRow> _targets(int row) =>
+      _selected.contains(widget.rows[row].key) ? _chosen : [widget.rows[row]];
 
   Future<void> _menu(Offset at, int row) async {
-    if (_mouse && !_selected.contains(row)) _selectOnly(row);
+    if (_mouse && !_selected.contains(widget.rows[row].key)) _selectOnly(row);
     final targets = _targets(row), songs = _songs(targets);
     await showActions(context, at, [
       if (songs.isNotEmpty)
@@ -192,29 +216,26 @@ class _SongListState extends State<SongList> {
     ]);
   }
 
-  List<Song> _songs(List<int> rows) => [
-    for (final i in rows)
-      if (widget.rows[i].song != null) widget.rows[i].song!,
-  ];
+  List<Song> _songs(List<SongRow> rows) => [for (final r in rows) ?r.song];
 
   /// Leaves the phone's select mode once its songs have been dealt with.
   void _done() {
     if (_picking) _clear();
   }
 
-  void _queue(List<int> rows) {
+  void _queue(List<SongRow> rows) {
     AppScope.of(context).player.addToQueue(_songs(rows));
     _done();
   }
 
-  void _addTo(List<int> rows) {
+  void _addTo(List<SongRow> rows) {
     addToPlaylist(context, _songs(rows));
     _done();
   }
 
-  void _remove(List<int> rows) {
+  void _remove(List<SongRow> rows) {
     final app = AppScope.of(context), playlist = widget.playlist!;
-    final indexes = {for (final i in rows) widget.rows[i].index};
+    final indexes = {for (final r in rows) r.index};
     _forget();
     app.tryEdit(() => app.playlists.removeAt(playlist, indexes));
   }
@@ -222,7 +243,6 @@ class _SongListState extends State<SongList> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    if (widget.rows.isEmpty) return Center(child: widget.empty);
     return PopScope(
       canPop: !_picking,
       onPopInvokedWithResult: (popped, _) {
@@ -244,57 +264,91 @@ class _SongListState extends State<SongList> {
   Widget _list(BuildContext context, AppModel app) => Column(
     children: [
       if (_picking) _selectionBar(context),
-      Expanded(
-        child: ListenableBuilder(
-          listenable: app.player,
-          builder: (context, _) {
-            final playing = app.player.queue.current;
-            return LayoutBuilder(
-              builder: (context, size) {
-                final wide = size.maxWidth >= 640;
-                final extent = _extent = wide ? 46.0 : 60.0;
-                Widget row(BuildContext _, int i) =>
-                    _row(context, i, wide, playing);
-                final list = Scrollbar(
-                  key: _listKey,
-                  controller: _scroll,
-                  interactive: true,
-                  child: widget.reorderable && !_mouse && !_picking
-                      ? ReorderableListView.builder(
-                          scrollController: _scroll,
-                          buildDefaultDragHandles: false,
-                          itemExtent: extent,
-                          itemCount: widget.rows.length,
-                          itemBuilder: row,
-                          onReorderItem: (from, to) => app.tryEdit(
-                            () =>
-                                app.playlists.move(widget.playlist!, from, to),
+      if (widget.rows.isEmpty)
+        Expanded(child: Center(child: widget.empty))
+      else
+        Expanded(
+          child: ListenableBuilder(
+            listenable: app.player,
+            builder: (context, _) {
+              final playing = app.player.queue.current;
+              return LayoutBuilder(
+                builder: (context, size) {
+                  final wide = size.maxWidth >= 640;
+                  final extent = _extent = wide ? 46.0 : 60.0;
+                  Widget row(BuildContext _, int i) =>
+                      _row(context, i, wide, playing);
+                  final list = Scrollbar(
+                    key: _listKey,
+                    controller: _scroll,
+                    interactive: true,
+                    child: widget.reorderable && !_mouse && !_picking
+                        ? ReorderableListView.builder(
+                            scrollController: _scroll,
+                            buildDefaultDragHandles: false,
+                            itemExtent: extent,
+                            itemCount: widget.rows.length,
+                            itemBuilder: row,
+                            onReorderItem: (from, to) => app.tryEdit(
+                              () => app.playlists.move(
+                                widget.playlist!,
+                                from,
+                                to,
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: _scroll,
+                            itemExtent: extent,
+                            itemCount: widget.rows.length,
+                            itemBuilder: row,
                           ),
-                        )
-                      : ListView.builder(
-                          controller: _scroll,
-                          itemExtent: extent,
-                          itemCount: widget.rows.length,
-                          itemBuilder: row,
-                        ),
-                );
-                if (!wide) return list;
-                return Column(
-                  children: [
-                    const _ColumnTitles(),
-                    Expanded(child: list),
-                  ],
-                );
-              },
-            );
-          },
+                  );
+                  if (!wide) return list;
+                  return Column(
+                    children: [
+                      const _ColumnTitles(),
+                      Expanded(child: list),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
         ),
-      ),
+      if (_mouse && _hidden > 0) _hiddenNote(),
     ],
   );
 
+  /// How many selected rows the search leaves out.
+  int get _hidden =>
+      _selected.length -
+      widget.rows.where((r) => _selected.contains(r.key)).length;
+
+  String get _selectedText {
+    final hidden = _hidden;
+    return '${_selected.length} selected'
+        '${hidden == 0 ? '' : ', $hidden not shown'}';
+  }
+
+  /// Says that a menu acts on more than what can be seen.
+  Widget _hiddenNote() => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 4, 12, 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            _selectedText,
+            style: const TextStyle(color: Grays.faint),
+          ),
+        ),
+        TextButton(onPressed: _clear, child: const Text('Clear selection')),
+      ],
+    ),
+  );
+
   Widget _selectionBar(BuildContext context) {
-    final rows = _selected.toList()..sort();
+    final rows = _chosen;
     return Material(
       color: Grays.raised,
       child: Row(
@@ -304,7 +358,7 @@ class _SongListState extends State<SongList> {
             onPressed: _clear,
             icon: const Icon(Icons.close),
           ),
-          Expanded(child: Text('${rows.length} selected')),
+          Expanded(child: Text(_selectedText)),
           IconButton(
             tooltip: 'Select all',
             onPressed: _selectAll,
@@ -341,7 +395,7 @@ class _SongListState extends State<SongList> {
       wide: wide,
       mouse: _mouse,
       picking: _picking,
-      selected: _selected.contains(i),
+      selected: _selected.contains(row.key),
       current: isCurrent,
       playing: isCurrent && player.playing,
       dragIndex: widget.reorderable && !_mouse && !_picking ? i : null,
@@ -359,7 +413,7 @@ class _SongListState extends State<SongList> {
   Widget _draggable(BuildContext context, int i, Widget child) {
     final targets = _targets(i);
     final drag = SongDrag(_songs(targets), widget.playlist?.name, {
-      for (final t in targets) widget.rows[t].index,
+      for (final t in targets) t.index,
     });
     final label = targets.length == 1
         ? widget.rows[i].title
