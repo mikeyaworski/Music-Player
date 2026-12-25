@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The release key is kept outside the project; see README.md.
+val signingDir = File(System.getProperty("user.home"), ".music-player-signing")
+val hasReleaseKey = File(signingDir, "release.jks").exists()
+
 android {
     namespace = "com.offlinemusic.music_player"
     compileSdk = flutter.compileSdkVersion
@@ -29,11 +33,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = File(signingDir, "release.jks")
+                storePassword = File(signingDir, "password.txt").readText().trim()
+                keyAlias = "music-player"
+                keyPassword = storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the key, such as on another computer, the app still builds.
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
 }

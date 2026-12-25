@@ -46,8 +46,10 @@ Android also needs the Android SDK and JDK 17 or later:
     flutter build apk --release
 
 The result is `build/app/outputs/flutter-apk/app-release.apk`. It is signed with
-this computer's debug key. An update must be signed with the same key, so an APK
-built on another computer won't install over it without uninstalling first.
+the release key: `release.jks` and `password.txt` in `.music-player-signing` in
+your user folder. Android only installs an update that has the same signature,
+so keep a backup of both files. Without them the build uses the computer's debug
+key, and the APK won't install over a release.
 
 macOS needs Xcode:
 
@@ -60,9 +62,8 @@ Pushing a version tag makes GitHub build everything and publish it as a release:
     git tag v1.0.0
     git push origin v1.0.0
 
-The APK must always be signed with the same key. GitHub gets it from the
-repository secret `ANDROID_DEBUG_KEYSTORE`: the file `~/.android/debug.keystore`
-as Base64 text.
+GitHub gets the release key from two repository secrets: `ANDROID_KEY`, which is
+`release.jks` as Base64 text, and `ANDROID_KEY_PASSWORD`.
 
 The Windows download is a zip: unpack it and start `music_player.exe`, keeping
 the files together. The Mac app isn't notarized by Apple, so macOS blocks it the
