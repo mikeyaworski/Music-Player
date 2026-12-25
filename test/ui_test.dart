@@ -553,11 +553,20 @@ void main() {
     expect(find.textContaining('Already downloaded'), findsNothing);
     app.later.add(['cafe del mar bjork']);
     await t.pumpAndSettle();
-    expect(
-      find.textContaining('Already downloaded: Björk - Café del Mar'),
-      findsOneWidget,
-    );
+    expect(find.text('Already downloaded:'), findsOneWidget);
     await shot(t, 'later');
+
+    // Only the names can be clicked, not the row around them.
+    final typed = t.getRect(find.text('cafe del mar bjork'));
+    await t.tapAt(typed.centerRight + const Offset(60, 0));
+    await t.tap(find.text('Already downloaded:'));
+    await t.pumpAndSettle();
+    expect(opened, isEmpty);
+    expect(app.player.current, null);
+    await t.tap(find.text('Björk - Café del Mar'));
+    await t.pumpAndSettle();
+    expect(app.player.current!.title, 'Café del Mar');
+    expect(opened, isEmpty);
     app.later.remove('cafe del mar bjork');
     await t.pumpAndSettle();
 
@@ -701,7 +710,7 @@ void main() {
     await shot(t, 'phone_queue');
     await t.tap(find.text('Download later'));
     await t.pumpAndSettle();
-    app.later.add(['A song from the radio']);
+    app.later.add(['A song from the radio', 'cafe del mar bjork']);
     await t.pumpAndSettle();
     await shot(t, 'phone_later');
     await finish(t);

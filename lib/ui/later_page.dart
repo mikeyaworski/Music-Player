@@ -5,7 +5,6 @@ import '../app_model.dart';
 import '../core/later.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
-import 'theme.dart';
 
 /// Songs to download some other time. Each one links to a YouTube search.
 class LaterPage extends StatefulWidget {
@@ -31,32 +30,44 @@ class _LaterPageState extends State<LaterPage> {
     return _finder.find(song);
   }
 
-  Widget _status(String song) {
+  /// The song in the library that this one seems to be, ready to play.
+  Widget? _status(String song) {
     final have = _downloaded(song);
-    if (have == null) {
-      return const Text(
-        'Search on YouTube',
-        style: TextStyle(color: Grays.faint),
-      );
-    }
+    if (have == null) return null;
     final name = have.artist.isEmpty
         ? have.title
         : '${have.artist} - ${have.title}';
-    return Text.rich(
-      TextSpan(
-        children: [
-          const WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: Padding(
-              padding: EdgeInsets.only(right: 6),
-              child: Icon(Icons.check_circle_rounded, size: 16, color: _have),
-            ),
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(left: 6, right: 6),
+          child: Icon(Icons.check_circle_rounded, size: 16, color: _have),
+        ),
+        const Text('Already downloaded:', style: TextStyle(color: _have)),
+        _Link(
+          tooltip: 'Play',
+          onTap: () => _play(have),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.play_arrow_rounded, size: 20, color: _have),
+              const SizedBox(width: 2),
+              Flexible(
+                child: Text(name, style: const TextStyle(color: _have)),
+              ),
+            ],
           ),
-          TextSpan(text: 'Already downloaded: $name'),
-        ],
-      ),
-      style: const TextStyle(color: _have),
+        ),
+      ],
     );
+  }
+
+  /// Goes on with the rest of the library afterwards, as on the Songs page.
+  void _play(Song song) {
+    final app = AppScope.of(context), songs = app.library.songs;
+    final at = songs.indexWhere((s) => s.path == song.path);
+    if (at >= 0) app.player.playFrom(songs, at);
   }
 
   static const _have = Color(0xFF5FD38A);
@@ -138,16 +149,22 @@ class _LaterPageState extends State<LaterPage> {
                         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
                         itemCount: songs.length,
                         itemBuilder: (_, i) => ListTile(
-                          title: Text(
-                            songs[i],
-                            style: TextStyle(
-                              color: accent,
-                              decoration: TextDecoration.underline,
-                              decorationColor: accent,
+                          title: Align(
+                            alignment: Alignment.centerLeft,
+                            child: _Link(
+                              tooltip: 'Search on YouTube',
+                              onTap: () => _search(songs[i]),
+                              child: Text(
+                                songs[i],
+                                style: TextStyle(
+                                  color: accent,
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: accent,
+                                ),
+                              ),
                             ),
                           ),
                           subtitle: _status(songs[i]),
-                          onTap: () => _search(songs[i]),
                           trailing: IconButton(
                             tooltip: 'Remove',
                             icon: const Icon(Icons.close_rounded, size: 20),
@@ -163,4 +180,30 @@ class _LaterPageState extends State<LaterPage> {
       },
     );
   }
+}
+
+/// Only as big as its text, so that it isn't clicked by accident.
+class _Link extends StatelessWidget {
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget child;
+  const _Link({
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: child,
+      ),
+    ),
+  );
 }
