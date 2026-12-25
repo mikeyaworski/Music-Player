@@ -39,6 +39,7 @@ class _MusicAppState extends State<MusicApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       // Playlists may have been synced while the app was in the background.
       app.playlists.reload();
+      app.later.reload();
     } else if (state != AppLifecycleState.inactive) {
       app.player.save();
     }

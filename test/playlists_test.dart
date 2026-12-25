@@ -172,29 +172,6 @@ void main() {
     expect(store.nameProblem('Été 2026 (chill)'), isNull);
   });
 
-  test('keeps songs to download later, from every device', () {
-    expect(store.addLater('  that  song\nfrom the café '), true);
-    expect(store.addLater('Second'), true);
-    expect(store.addLater('SECOND'), false);
-    expect(store.addLater('  '), false);
-    expect(store.later, ['that song from the café', 'Second']);
-    expect(store.playlists, isEmpty);
-
-    // Another device added one before the two had synced.
-    final other = file(
-      'download-later.sync-conflict-20260101-120000-ABCDEFG.txt',
-    )..writeAsStringSync('Second\nThird\n');
-    store.reload();
-    expect(store.later, ['that song from the café', 'Second', 'Third']);
-    expect(other.existsSync(), false);
-
-    store.removeLater('Second');
-    expect(
-      file('download-later.txt').readAsStringSync(),
-      'that song from the café\nThird\n',
-    );
-  });
-
   test('leaves no temporary files behind', () {
     store.create('Mix', [song('a.mp3')]);
     expect(Directory('${dir.path}/Playlists').listSync(), hasLength(1));

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/backup.dart';
 import 'core/files.dart';
 import 'core/importer.dart';
+import 'core/later.dart';
 import 'core/library.dart';
 import 'core/loudness.dart';
 import 'core/playlists.dart';
@@ -24,6 +25,7 @@ class AppModel {
   final PlayerController player;
   final Loudness loudness;
   final importer = YoutubeImport();
+  final later = LaterList();
   final File _settings;
 
   final ValueNotifier<SortBy> sort = ValueNotifier(SortBy.title);
@@ -83,6 +85,7 @@ class AppModel {
     if (root != null && await platform.hasStorageAccess()) {
       library.open(root);
       playlists.open(root);
+      later.open(root);
       player.restore();
       refresh(quiet: true);
     }
@@ -111,7 +114,7 @@ class AppModel {
         'normalize': loudness.enabled,
         'ownMediaKeys': _ownMediaKeys,
       },
-      later: playlists.later,
+      later: later.songs,
       loudness: loudness.measured,
     ).toZip();
   }
@@ -121,7 +124,7 @@ class AppModel {
     final n = b.playlists.length;
     final ok = tryEdit(() {
       playlists.restore(b.playlists, replace: replace);
-      if (b.later.isNotEmpty) playlists.addAllLater(b.later);
+      later.add(b.later);
     });
     if (!ok) return;
     final s = b.settings;
@@ -229,6 +232,7 @@ class AppModel {
   void chooseRoot(String folder) {
     library.open(folder);
     playlists.open(folder);
+    later.open(folder);
     player.libraryChanged();
     _save();
     refresh();
@@ -241,6 +245,7 @@ class AppModel {
       player.libraryChanged();
       loudness.poke();
       playlists.reload();
+      later.reload();
       final changes = [
         if (r.added > 0) '${r.added} added',
         if (r.updated > 0) '${r.updated} updated',

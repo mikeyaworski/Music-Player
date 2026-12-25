@@ -98,6 +98,7 @@ void main() {
       loudness,
       '$root/.data',
     );
+    app.later.open(root);
     await t.pumpWidget(RepaintBoundary(child: MusicApp(app: app)));
     await t.pumpAndSettle();
   }
@@ -107,6 +108,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
     app.player.save();
     app.playlists.dispose();
+    app.later.dispose();
     await t.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
@@ -533,7 +535,7 @@ void main() {
 
     await t.tap(find.byTooltip('Remove').first);
     await t.pumpAndSettle();
-    expect(app.playlists.later, ['that song from the café']);
+    expect(app.later.songs, ['that song from the café']);
     await finish(t);
   });
 
@@ -607,7 +609,7 @@ void main() {
     await shot(t, 'phone_queue');
     await t.tap(find.text('Download later'));
     await t.pumpAndSettle();
-    app.playlists.addLater('A song from the radio');
+    app.later.add(['A song from the radio']);
     await t.pumpAndSettle();
     await shot(t, 'phone_later');
     await finish(t);

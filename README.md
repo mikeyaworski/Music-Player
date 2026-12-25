@@ -15,7 +15,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
   Refresh.
 - **Download later** is a list of songs to look for some other time. Each one
   opens a YouTube search in the browser. It is kept in
-  `Playlists/download-later.txt`, so it syncs like the playlists do.
+  `Config/download-later.txt` in the music folder, so it syncs too.
 - **Export and import** in the menu put the playlists, their order, the settings
   and the loudness measurements in a ZIP, and bring them back. Songs, the queue
   and the volume aren't in it. Importing never deletes a playlist; for one that

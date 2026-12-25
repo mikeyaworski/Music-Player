@@ -28,7 +28,7 @@ class _LaterPageState extends State<LaterPage> {
     _focus.requestFocus(); // Ready for the next one.
     if (song.isEmpty) return;
     var added = false;
-    if (!app.tryEdit(() => added = app.playlists.addLater(song))) return;
+    if (!app.tryEdit(() => added = app.later.add([song]))) return;
     if (!added) app.say('That\'s already on the list');
     _text.clear();
   }
@@ -48,9 +48,9 @@ class _LaterPageState extends State<LaterPage> {
     final app = AppScope.of(context);
     final accent = Theme.of(context).colorScheme.primary;
     return ListenableBuilder(
-      listenable: app.playlists,
+      listenable: app.later,
       builder: (context, _) {
-        final songs = app.playlists.later;
+        final songs = app.later.songs;
         return Column(
           children: [
             Padding(
@@ -109,9 +109,8 @@ class _LaterPageState extends State<LaterPage> {
                           trailing: IconButton(
                             tooltip: 'Remove',
                             icon: const Icon(Icons.close_rounded, size: 20),
-                            onPressed: () => app.tryEdit(
-                              () => app.playlists.removeLater(songs[i]),
-                            ),
+                            onPressed: () =>
+                                app.tryEdit(() => app.later.remove(songs[i])),
                           ),
                         ),
                       ),

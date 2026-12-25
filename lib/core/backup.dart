@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'later.dart';
 import 'playlists.dart';
 import 'song.dart';
 import 'zip.dart';
@@ -31,7 +32,9 @@ class Backup {
     if (playlists.isNotEmpty)
       'Playlists/order.txt': utf8.encode('${playlists.keys.join('\n')}\n'),
     if (later.isNotEmpty)
-      'Playlists/download-later.txt': utf8.encode('${later.join('\n')}\n'),
+      '$configFolder/${LaterList.fileName}': utf8.encode(
+        '${later.join('\n')}\n',
+      ),
     'settings.json': utf8.encode(jsonEncode(settings)),
     'loudness.json': utf8.encode(jsonEncode(loudness)),
   });
@@ -54,7 +57,7 @@ class Backup {
         lists.putIfAbsent(name, () => parseM3u(decodeM3u(data), root));
       } else if (file == 'order.txt') {
         order = lines(data);
-      } else if (file == 'download-later.txt') {
+      } else if (file == LaterList.fileName) {
         later = [
           for (final l in lines(data))
             if (l.trim().isNotEmpty) l.trim(),
