@@ -132,7 +132,10 @@ class _ImportDialogState extends State<_ImportDialog> {
                         constraints: const BoxConstraints(maxHeight: 160),
                         child: SingleChildScrollView(
                           child: SelectableText(
-                            job.failures.join('\n'),
+                            [
+                              for (final f in job.failures)
+                                '${f.title}: ${f.reason}',
+                            ].join('\n'),
                             style: text.bodyMedium!.copyWith(
                               color: Grays.faint,
                             ),
@@ -141,6 +144,11 @@ class _ImportDialogState extends State<_ImportDialog> {
                       ),
                     ],
                     if (job.log.isNotEmpty) _Log(job.log),
+                    if (job.failures.isNotEmpty)
+                      _KeepForLater(
+                        job.failedSongs,
+                        nameless: job.failures.length - job.failedSongs.length,
+                      ),
                   ],
           ),
         ),
@@ -153,6 +161,67 @@ class _ImportDialogState extends State<_ImportDialog> {
           ),
           if (!job.running)
             FilledButton(onPressed: start, child: const Text('Import')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Offers to put the songs that failed on the list to download later.
+class _KeepForLater extends StatelessWidget {
+  final List<String> songs;
+
+  /// How many more failed that can't be looked up.
+  final int nameless;
+  const _KeepForLater(this.songs, {required this.nameless});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final faint = Theme.of(context).textTheme.bodyMedium!
+        .copyWith(color: Grays.faint);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (songs.isNotEmpty)
+            ListenableBuilder(
+              listenable: app.later,
+              builder: (_, _) {
+                final done = app.later.hasAll(songs);
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        done
+                            ? 'Added to your Download later list.'
+                            : 'Add the ${songs.length == 1 ? 'failed song' : '${songs.length} failed songs'} '
+                                  'to your Download later list?',
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    if (done)
+                      const Icon(Icons.check_rounded, color: Grays.faint)
+                    else
+                      FilledButton.tonal(
+                        onPressed: () =>
+                            app.tryEdit(() => app.later.add(songs)),
+                        child: const Text('Add'),
+                      ),
+                  ],
+                );
+              },
+            ),
+          if (nameless > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${nameless == 1 ? '1 video is' : '$nameless videos are'} '
+                'private or deleted, so there is no name to look up.',
+                style: faint,
+              ),
+            ),
         ],
       ),
     );

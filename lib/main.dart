@@ -7,8 +7,15 @@ import 'ui/theme.dart';
 import 'ui/welcome.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  InstantBinding();
   runApp(MusicApp(app: await AppModel.load()));
+}
+
+/// Tells Flutter that the user wants no animations, which makes menus, dialogs,
+/// pages and hover effects appear within a frame or two.
+class InstantBinding extends WidgetsFlutterBinding {
+  @override
+  bool get disableAnimations => true;
 }
 
 class MusicApp extends StatefulWidget {

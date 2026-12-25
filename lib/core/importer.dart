@@ -202,7 +202,15 @@ class YoutubeImport extends ChangeNotifier {
   String? problem;
   int done = 0, total = 0;
   double fraction = 0;
-  final List<String> failures = [];
+  final List<({String title, String reason})> failures = [];
+
+  /// What to search for to find the failed songs elsewhere. Private and
+  /// deleted videos aren't in it, as YouTube doesn't tell their names.
+  List<String> get failedSongs => [
+    for (final f in failures)
+      if (!RegExp(r'^\[.*\]$').hasMatch(f.title) && !_videoId.hasMatch(f.title))
+        VideoTags.cleanTitle(f.title),
+  ];
 
   /// What yt-dlp and ffmpeg say, newest last.
   final List<String> log = [];
@@ -218,6 +226,9 @@ class YoutubeImport extends ChangeNotifier {
 
   /// Tests put stand-ins for yt-dlp and ffmpeg here.
   var startProcess = Process.start;
+  void Function(int pid) killProcess = (pid) =>
+      // yt-dlp starts helper processes; /T ends those as well.
+      Process.run('taskkill', ['/PID', '$pid', '/T', '/F']);
 
   /// Consecutive [progress] lines take each other's place.
   void _log(String line, {bool progress = false}) {
@@ -283,7 +294,9 @@ class YoutubeImport extends ChangeNotifier {
           if (!_cancelled) added++;
         } on ImportProblem catch (e) {
           if (single) rethrow;
-          if (!_cancelled) failures.add('${titles[id]}: ${e.message}');
+          if (!_cancelled) {
+            failures.add((title: titles[id]!, reason: e.message));
+          }
         }
         done++;
       }
@@ -455,7 +468,6 @@ class YoutubeImport extends ChangeNotifier {
 
   void _kill() {
     final pid = _process?.pid;
-    // yt-dlp starts helper processes; /T ends those as well.
-    if (pid != null) Process.run('taskkill', ['/PID', '$pid', '/T', '/F']);
+    if (pid != null) killProcess(pid);
   }
 }

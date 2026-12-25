@@ -1,6 +1,4 @@
-@TestOn('windows')
-library;
-
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -24,10 +22,63 @@ class _NoMeter extends LoudnessMeter {
   Future<LoudnessReading?> measure(String file) async => null;
 }
 
+/// Videos that can't be downloaded.
+var _failing = const <String>{};
+
+/// Stands in for a program that has already finished. Nothing is started.
+class _Done extends Fake implements Process {
+  final String out, err;
+  _Done(this.out, this.err);
+  @override
+  int get pid => 0;
+  @override
+  Stream<List<int>> get stdout => Stream.value(utf8.encode(out));
+  @override
+  Stream<List<int>> get stderr => Stream.value(utf8.encode(err));
+  @override
+  Future<int> get exitCode async => err.isEmpty ? 0 : 1;
+}
+
+/// Plays yt-dlp and ffmpeg: a playlist of four videos, one of them twice.
+Future<Process> _fakeTool(
+  String tool,
+  List<String> args, {
+  String? workingDirectory,
+  Map<String, String>? environment,
+  bool includeParentEnvironment = true,
+  bool runInShell = false,
+  ProcessStartMode mode = ProcessStartMode.normal,
+}) async {
+  if (args.last.endsWith('version')) return _Done('fake', '');
+  if (tool == 'ffmpeg') {
+    File(args[args.indexOf('-i') + 1]).copySync(args.last);
+    return _Done('', '');
+  }
+  if (args.contains('--dump-single-json')) {
+    final entries = [
+      for (final n in [4, 2, 1, 2, 3])
+        {
+          'id': 'video00000$n',
+          'title': n == 3
+              ? '[Private video]'
+              : 'Artist - Song $n (Lyric Video)',
+        },
+    ];
+    return _Done(jsonEncode({'title': 'Favorites', 'entries': entries}), '');
+  }
+  final id = args.last.split('=').last;
+  if (_failing.contains(id)) return _Done('', 'ERROR: Not available');
+  File('test/fixtures/a.m4a').copySync('$workingDirectory/$id.m4a');
+  File('$workingDirectory/$id.info.json')
+      .writeAsStringSync(jsonEncode({'id': id, 'title': 'Song $id'}));
+  return _Done('', '');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
   late AppModel app;
+  var kills = 0;
   const link = 'https://www.youtube.com/playlist?list=PLabc';
   const all = ['video000004', 'video000002', 'video000001', 'video000003'];
 
@@ -42,23 +93,11 @@ void main() {
       Loudness(_NoMeter(), '$root/.data')..enabled = false,
       '$root/.data',
     );
-    final flutter = Platform.environment['FLUTTER_ROOT']!;
-    final script = File('test/fixtures/fake_tools.dart').absolute.path;
-    app.importer.startProcess =
-        (
-          tool,
-          args, {
-          workingDirectory,
-          environment,
-          includeParentEnvironment = true,
-          runInShell = false,
-          mode = ProcessStartMode.normal,
-        }) => Process.start(
-          '$flutter/bin/cache/dart-sdk/bin/dart.exe',
-          [script, tool, ...args],
-          workingDirectory: workingDirectory,
-          environment: environment,
-        );
+    app.importer
+      ..startProcess = _fakeTool
+      ..killProcess = (_) => kills++;
+    kills = 0;
+    _failing = const {};
   });
   tearDown(() {
     app.playlists.dispose();
@@ -99,10 +138,22 @@ void main() {
     await import();
     app.importer.removeListener(stopAfterTwo);
     expect(app.importer.added, 2);
+    expect(kills, lessThan(2));
     expect(made(), null);
 
     await import();
     expect((app.importer.added, app.importer.alreadyHere), (2, 2));
     expect(made(), all);
+  });
+
+  test('names the songs that failed, for the download-later list', () async {
+    _failing = {'video000002', 'video000003'};
+    await import();
+    expect(app.importer.failures.map((f) => f.reason).toSet(), {
+      'Not available',
+    });
+    expect(app.importer.failures, hasLength(2));
+    expect(app.importer.failedSongs, ['Artist - Song 2']); // 3 is private.
+    expect(made(), ['video000004', 'video000001']);
   });
 }

@@ -163,6 +163,7 @@ class _SongListState extends State<SongList> {
     final targets = _targets(row);
     final screen = Overlay.of(context).context.size!;
     final action = await showMenu<void Function(List<int>)>(
+      popUpAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       position: RelativeRect.fromLTRB(
         at.dx,

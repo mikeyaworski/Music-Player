@@ -367,6 +367,7 @@ class _HomeState extends State<Home> {
     final screen = Overlay.of(context).context.size!;
     final songs = [for (final e in p.entries) ?_app.library.find(e.path)];
     final action = await showMenu<VoidCallback>(
+      popUpAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       position: RelativeRect.fromLTRB(
         at.dx,
@@ -571,6 +572,7 @@ class _HomeState extends State<Home> {
   );
 
   Widget _sortMenu(AppModel app) => PopupMenuButton<SortBy>(
+    popUpAnimationStyle: AnimationStyle.noAnimation,
     tooltip: 'Sort',
     icon: const Icon(Icons.sort_rounded),
     onSelected: app.setSort,
@@ -591,6 +593,7 @@ class _HomeState extends State<Home> {
 
   Widget _libraryMenu(BuildContext context, AppModel app) =>
       PopupMenuButton<VoidCallback>(
+        popUpAnimationStyle: AnimationStyle.noAnimation,
         tooltip: 'Library and settings',
         icon: const Icon(Icons.settings_rounded, size: 22),
         onSelected: (f) => f(),
@@ -672,6 +675,7 @@ class _HomeState extends State<Home> {
     Playlist p,
     List<Song> songs,
   ) => PopupMenuButton<VoidCallback>(
+    popUpAnimationStyle: AnimationStyle.noAnimation,
     tooltip: 'Playlist options',
     icon: const Icon(Icons.more_horiz_rounded),
     onSelected: (f) => f(),

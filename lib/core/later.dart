@@ -94,12 +94,19 @@ class LaterList extends ChangeNotifier {
   void _write(List<String> list) =>
       writeAtomically(_file, list.map((l) => '$l\n').join());
 
+  static String _tidy(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  bool hasAll(Iterable<String> wanted) {
+    final have = {for (final s in songs) s.toLowerCase()};
+    return wanted.every((s) => have.contains(_tidy(s).toLowerCase()));
+  }
+
   /// Returns false if they were all on the list already.
   bool add(Iterable<String> more) {
     final list = _read();
     final added = _addMissing(list, [
       for (final s in more)
-        if (s.trim().isNotEmpty) s.replaceAll(RegExp(r'\s+'), ' ').trim(),
+        if (s.trim().isNotEmpty) _tidy(s),
     ]);
     if (added) _write(list);
     reload();

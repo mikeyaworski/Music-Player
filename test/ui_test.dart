@@ -539,6 +539,28 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('offers failed downloads for later', (t) async {
+    await start(t);
+    app.importer.failures.addAll([
+      (title: 'Artist - One (Official Video)', reason: 'Not available'),
+      (title: 'Artist - Two', reason: 'Blocked in your country'),
+      (title: '[Private video]', reason: 'Private video'),
+    ]);
+    await t.tap(find.byTooltip('Import from YouTube'));
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('1 video is private or deleted'),
+      findsOneWidget,
+    );
+    await shot(t, 'import_failed');
+    await t.tap(find.text('Add'));
+    await t.pumpAndSettle();
+    expect(app.later.songs, ['Artist - One', 'Artist - Two']);
+    expect(find.text('Added to your Download later list.'), findsOneWidget);
+    expect(find.text('Add'), findsNothing);
+    await finish(t);
+  });
+
   testWidgets('settings, song menu and accents', (t) async {
     await start(t);
     await t.tap(find.text('Two'), buttons: kSecondaryButton);
