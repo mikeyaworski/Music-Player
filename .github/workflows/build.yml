@@ -57,9 +57,11 @@ jobs:
           flutter build macos --release 2>&1 | tee log-macos.txt
       - name: Test
         run: |
-          flutter build macos --debug
-          xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
-            -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$RUNNER_TEMP/dd"
+          set -o pipefail
+          { flutter build macos --debug && xcodebuild test \
+              -workspace macos/Runner.xcworkspace -scheme Runner \
+              -destination "platform=macOS,arch=$(uname -m)" \
+              -derivedDataPath "$RUNNER_TEMP/dd"; } 2>&1 | tee -a log-macos.txt
       - name: Pack
         run: |
           app=build/macos/Build/Products/Release/music_player.app
