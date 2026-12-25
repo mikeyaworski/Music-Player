@@ -45,6 +45,14 @@ final _conflictName = RegExp(
   r'^(.+)\.sync-conflict-\d{8}-\d{6}(?:-[A-Z0-9]+)?$',
 );
 
+String decodeM3u(List<int> bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return latin1.decode(bytes); // Common in old .m3u files.
+  }
+}
+
 List<PlaylistEntry> parseM3u(String text, String root) {
   final entries = <PlaylistEntry>[];
   final base = root.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
@@ -243,16 +251,8 @@ class PlaylistStore extends ChangeNotifier {
     reload();
   }
 
-  List<PlaylistEntry> _read(File f) {
-    final bytes = f.readAsBytesSync();
-    String text;
-    try {
-      text = utf8.decode(bytes);
-    } on FormatException {
-      text = latin1.decode(bytes); // Common in old .m3u files.
-    }
-    return parseM3u(text, _root!);
-  }
+  List<PlaylistEntry> _read(File f) =>
+      parseM3u(decodeM3u(f.readAsBytesSync()), _root!);
 
   void _write(File file, List<PlaylistEntry> entries) =>
       writeAtomically(file, formatM3u(entries));
@@ -378,14 +378,55 @@ class PlaylistStore extends ChangeNotifier {
         .replaceAll(RegExp(r'^[.\s]+|[.\s]+$'), '');
     if (name.length > 100) name = name.substring(0, 100).trim();
     if (playlistNameProblem(name) != null) name = 'Imported playlist';
-    final existing = playlists
-        .where((p) => p.name.toLowerCase() == name.toLowerCase())
-        .firstOrNull;
+    final existing = _sameName(name);
     if (existing == null) {
       create(name, songs);
       return;
     }
     add(existing, songs);
+  }
+
+  Playlist? _sameName(String name) => playlists
+      .where((p) => p.name.toLowerCase() == name.toLowerCase())
+      .firstOrNull;
+
+  /// The playlists here that have the name of one in [incoming] but not the
+  /// same songs in the same order.
+  List<String> differing(Map<String, List<PlaylistEntry>> incoming) => [
+    for (final MapEntry(key: name, value: entries) in incoming.entries)
+      if (_sameName(name) case final p?
+          when !listEquals(
+            [for (final e in p.entries) e.path],
+            [for (final e in entries) e.path],
+          ))
+        p.name,
+  ];
+
+  /// Adds the playlists of a backup. One that already exists either gets the
+  /// songs it lacks, or with [replace] becomes the backup's version. Playlists
+  /// that aren't in the backup stay.
+  void restore(
+    Map<String, List<PlaylistEntry>> incoming, {
+    required bool replace,
+  }) {
+    final changed = differing(incoming);
+    final here = [for (final p in playlists) p.name];
+    final names = <String>[];
+    incoming.forEach((name, entries) {
+      final p = _sameName(name);
+      names.add(p?.name ?? name);
+      if (p == null) {
+        _write(_fileFor(name), entries);
+      } else if (changed.contains(p.name)) {
+        final list = replace ? <PlaylistEntry>[] : _read(p.file);
+        final have = {for (final e in list) e.path};
+        list.addAll(replace ? entries : entries.where((e) => have.add(e.path)));
+        _write(p.file, list);
+      }
+    });
+    final order = {...replace ? names : here, ...replace ? here : names};
+    if (!listEquals(order.toList(), here)) _writeOrder(order.toList());
+    reload();
   }
 
   // An entry is identified by its path plus which repeat of that path it is.

@@ -71,8 +71,13 @@ void FlutterWindow::SetUpChannel() {
       flutter_controller_->engine()->messenger(), "music_player/windows",
       &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
-    if (call.method_name() == "pickFolder") {
-      std::wstring path = PickFolder(GetHandle());
+    if (call.method_name() == "pickFolder" ||
+        call.method_name() == "pickFile" ||
+        call.method_name() == "pickSaveFile") {
+      const auto* name = std::get_if<std::string>(call.arguments());
+      std::wstring path = call.method_name() == "pickFolder"
+                              ? PickFolder(GetHandle())
+                              : PickZip(GetHandle(), name ? ToWide(*name) : L"");
       if (path.empty()) {
         result->Success();
       } else {

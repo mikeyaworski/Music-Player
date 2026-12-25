@@ -5,6 +5,7 @@ import '../app_model.dart';
 import '../core/playlists.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
+import 'backup.dart';
 import 'dialogs.dart';
 import 'drag_item.dart';
 import 'import_dialog.dart';
@@ -602,6 +603,15 @@ class _HomeState extends State<Home> {
           ),
           const PopupMenuDivider(height: 8),
           PopupMenuItem(
+            value: () => exportBackup(context),
+            child: const Text('Export playlists and settings…'),
+          ),
+          PopupMenuItem(
+            value: () => importBackup(context),
+            child: const Text('Import playlists and settings…'),
+          ),
+          const PopupMenuDivider(height: 8),
+          PopupMenuItem(
             value: () => showSettings(context),
             child: const Text('Settings…'),
           ),
@@ -789,6 +799,7 @@ class _SideItem extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: onTap,
           onLongPress: onMenu == null
               ? null

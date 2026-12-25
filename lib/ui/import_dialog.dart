@@ -75,7 +75,8 @@ class _ImportDialogState extends State<_ImportDialog> {
                       job.total == 0
                           ? ' '
                           : '${job.done} of ${job.total} done'
-                                '${job.alreadyHere > 0 ? ', ${job.alreadyHere} already in your library' : ''}',
+                                '${job.alreadyHere > 0 ? ', ${job.alreadyHere} already in your library' : ''}'
+                                '${job.repeats > 0 ? ', ${job.repeats} listed more than once' : ''}',
                       style: text.bodyMedium!.copyWith(color: Grays.faint),
                     ),
                     _Log(job.log),

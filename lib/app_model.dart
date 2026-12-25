@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'core/backup.dart';
 import 'core/files.dart';
 import 'core/importer.dart';
 import 'core/library.dart';
@@ -97,6 +99,37 @@ class AppModel {
       'ownMediaKeys': _ownMediaKeys,
     }),
   );
+
+  /// The music folder and the volume are left out, as they belong to a device.
+  Uint8List makeBackup() {
+    playlists.reload();
+    return Backup(
+      playlists: {for (final p in playlists.playlists) p.name: p.entries},
+      settings: {
+        'sort': sort.value.name,
+        'accent': accent.value.name,
+        'normalize': loudness.enabled,
+        'ownMediaKeys': _ownMediaKeys,
+      },
+      loudness: loudness.measured,
+    ).toZip();
+  }
+
+  /// [replace] says what happens to playlists that differ from the backup's.
+  void restoreBackup(Backup b, {required bool replace}) {
+    final n = b.playlists.length;
+    final ok = tryEdit(() => playlists.restore(b.playlists, replace: replace));
+    if (!ok) return;
+    final s = b.settings;
+    sort.value = SortBy.values.asNameMap()[s['sort']] ?? sort.value;
+    accent.value = Accent.values.asNameMap()[s['accent']] ?? accent.value;
+    if (s['ownMediaKeys'] case final bool on) setOwnMediaKeys(on);
+    loudness.addMeasured(b.loudness);
+    if (s['normalize'] case final bool on) loudness.enabled = on;
+    player.normalizationChanged();
+    _save();
+    say('Imported ${n == 1 ? '1 playlist' : '$n playlists'} and settings');
+  }
 
   void setSort(SortBy by) {
     sort.value = by;

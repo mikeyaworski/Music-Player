@@ -32,6 +32,10 @@ class MediaControls {
 // Shows the system folder picker. Returns an empty string if cancelled.
 std::wstring PickFolder(HWND owner);
 
+// Asks for a ZIP to open, or with a |save_as| name for where to save one.
+// Returns an empty string if cancelled.
+std::wstring PickZip(HWND owner, const std::wstring& save_as);
+
 // Opens Explorer in the file's folder with the file selected.
 bool ShowInFolder(const std::wstring& file);
 

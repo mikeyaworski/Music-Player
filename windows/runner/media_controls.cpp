@@ -116,17 +116,13 @@ void MediaControls::ClaimKeys(bool claim) {
   }
 }
 
-std::wstring PickFolder(HWND owner) {
-  winrt::com_ptr<IFileOpenDialog> dialog;
-  if (FAILED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr,
-                                CLSCTX_INPROC_SERVER,
-                                IID_PPV_ARGS(dialog.put())))) {
-    return L"";
-  }
+namespace {
+
+// Returns the chosen path, or an empty string if cancelled.
+std::wstring ShowDialog(IFileDialog* dialog, HWND owner) {
   DWORD options = 0;
   dialog->GetOptions(&options);
-  dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-  dialog->SetTitle(L"Choose your music folder");
+  dialog->SetOptions(options | FOS_FORCEFILESYSTEM);
   winrt::com_ptr<IShellItem> item;
   if (FAILED(dialog->Show(owner)) || FAILED(dialog->GetResult(item.put()))) {
     return L"";
@@ -136,6 +132,36 @@ std::wstring PickFolder(HWND owner) {
   std::wstring result(path);
   ::CoTaskMemFree(path);
   return result;
+}
+
+}  // namespace
+
+std::wstring PickZip(HWND owner, const std::wstring& save_as) {
+  winrt::com_ptr<IFileDialog> dialog;
+  if (FAILED(::CoCreateInstance(
+          save_as.empty() ? CLSID_FileOpenDialog : CLSID_FileSaveDialog,
+          nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dialog.put())))) {
+    return L"";
+  }
+  const COMDLG_FILTERSPEC types[] = {{L"ZIP", L"*.zip"}};
+  dialog->SetFileTypes(1, types);
+  dialog->SetDefaultExtension(L"zip");
+  if (!save_as.empty()) dialog->SetFileName(save_as.c_str());
+  return ShowDialog(dialog.get(), owner);
+}
+
+std::wstring PickFolder(HWND owner) {
+  winrt::com_ptr<IFileOpenDialog> dialog;
+  if (FAILED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr,
+                                CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(dialog.put())))) {
+    return L"";
+  }
+  DWORD options = 0;
+  dialog->GetOptions(&options);
+  dialog->SetOptions(options | FOS_PICKFOLDERS);
+  dialog->SetTitle(L"Choose your music folder");
+  return ShowDialog(dialog.get(), owner);
 }
 
 bool ShowInFolder(const std::wstring& file) {

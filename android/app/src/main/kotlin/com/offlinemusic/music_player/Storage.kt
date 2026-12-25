@@ -30,9 +30,63 @@ object Storage {
                     result.success(null)
                 }
                 "storageRoots" -> result.success(roots(context))
+                "saveFile" -> {
+                    val bytes = call.argument<ByteArray>("bytes")!!
+                    val ask = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/zip")
+                        .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name"))
+                    pick(ask, result) { file ->
+                        if (file != null) {
+                            // "t" empties a file that is being replaced.
+                            context.contentResolver.openOutputStream(file, "wt")!!
+                                .use { it.write(bytes) }
+                        }
+                        file != null
+                    }
+                }
+                "openFile" -> {
+                    // Some file apps don't know that a ZIP is one, so allow all.
+                    val ask = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*")
+                    pick(ask, result) { file ->
+                        file?.let { uri ->
+                            context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private const val PICK_FILE = 2
+    private var picked: ((Uri?) -> Unit)? = null
+
+    /** Lets the user choose a file, and answers with what [use] makes of it. */
+    private fun pick(ask: Intent, result: MethodChannel.Result, use: (Uri?) -> Any?) {
+        picked?.invoke(null) // A dialog that never came back.
+        picked = { file ->
+            try {
+                result.success(use(file))
+            } catch (e: Exception) {
+                result.error("file", e.localizedMessage ?: e.javaClass.simpleName, null)
+            }
+        }
+        try {
+            activity!!.startActivityForResult(ask, PICK_FILE)
+        } catch (_: ActivityNotFoundException) {
+            picked = null
+            result.error("file", "This device has no file picker", null)
+        }
+    }
+
+    fun onActivityResult(request: Int, file: Uri?) {
+        if (request != PICK_FILE) return
+        val done = picked
+        picked = null
+        done?.invoke(file)
     }
 
     private fun hasAccess(context: Context) =

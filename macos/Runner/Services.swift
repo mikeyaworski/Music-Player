@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import UniformTypeIdentifiers
 
 /// Connects the Dart side to playback, loudness measuring and the file system.
 final class Services {
@@ -46,6 +47,8 @@ final class Services {
         case "dataDir": result(MusicFolder.dataDir())
         case "hasStorageAccess": result(MusicFolder.restore())
         case "pickFolder": MusicFolder.pick { result($0) }
+        case "pickFile": ZipFile.pick { result($0) }
+        case "pickSaveFile": ZipFile.pickNew(named: path) { result($0) }
         case "openFolder": result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
         case "showInFolder":
           let exists = FileManager.default.fileExists(atPath: path)
@@ -68,6 +71,22 @@ extension Song {
       id: id, file: file, title: map["title"] as? String ?? "",
       artist: map["artist"] as? String ?? "", album: map["album"] as? String ?? "",
       gainDb: map["gainDb"] as? Double ?? 0)
+  }
+}
+
+/// Asks for a ZIP. The sandbox lets the app use the chosen file until it quits.
+enum ZipFile {
+  static func pick(_ done: @escaping (String?) -> Void) {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.zip]
+    panel.begin { done($0 == .OK ? panel.url?.path : nil) }
+  }
+
+  static func pickNew(named name: String, _ done: @escaping (String?) -> Void) {
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.zip]
+    panel.nameFieldStringValue = name
+    panel.begin { done($0 == .OK ? panel.url?.path : nil) }
   }
 }
 

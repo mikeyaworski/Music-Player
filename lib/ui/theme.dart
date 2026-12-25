@@ -26,6 +26,9 @@ abstract final class Grays {
 
 const panelRadius = BorderRadius.all(Radius.circular(10));
 
+/// The hand over anything clickable, which Flutter only shows on the web.
+const _hand = WidgetStateMouseCursor.clickable;
+
 ThemeData buildTheme(Accent accent) {
   final scheme = ColorScheme.dark(
     primary: accent.color,
@@ -86,6 +89,7 @@ ThemeData buildTheme(Accent accent) {
     ),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
+        mouseCursor: _hand,
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         foregroundColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.disabled)
@@ -98,15 +102,22 @@ ThemeData buildTheme(Accent accent) {
       ),
     ),
     filledButtonTheme: const FilledButtonThemeData(
-      style: ButtonStyle(shape: WidgetStatePropertyAll(pill)),
+      style: ButtonStyle(
+        mouseCursor: _hand,
+        shape: WidgetStatePropertyAll(pill),
+      ),
     ),
     textButtonTheme: const TextButtonThemeData(
       style: ButtonStyle(
+        mouseCursor: _hand,
         shape: WidgetStatePropertyAll(pill),
         foregroundColor: WidgetStatePropertyAll(Grays.text),
       ),
     ),
+    switchTheme: const SwitchThemeData(mouseCursor: _hand),
+    checkboxTheme: const CheckboxThemeData(mouseCursor: _hand),
     popupMenuTheme: PopupMenuThemeData(
+      mouseCursor: _hand,
       color: Grays.hover,
       iconColor: Grays.faint,
       elevation: 12,
@@ -163,7 +174,7 @@ ThemeData buildTheme(Accent accent) {
       ),
       radius: const Radius.circular(4),
     ),
-    listTileTheme: ListTileThemeData(shape: rounded),
+    listTileTheme: ListTileThemeData(shape: rounded, mouseCursor: _hand),
   );
 }
 
@@ -199,6 +210,7 @@ class _ThinSliderState extends State<ThinSlider> {
       onExit: (_) => setState(() => _active = false),
       child: SliderTheme(
         data: SliderThemeData(
+          mouseCursor: _hand,
           trackHeight: 4,
           trackShape: const RoundedRectSliderTrackShape(),
           activeTrackColor: active

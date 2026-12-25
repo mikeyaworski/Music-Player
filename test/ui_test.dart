@@ -402,6 +402,107 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('exports and imports playlists and settings', (t) async {
+    await start(t);
+    // Stands in for the system's file dialogs.
+    String? answer = '${dir.path}/backup.zip';
+    const system = MethodChannel('music_player/windows');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      system,
+      (call) async => call.method.startsWith('pick') ? answer : null,
+    );
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        system,
+        null,
+      ),
+    );
+    Future<void> menu(String item) async {
+      await t.tap(find.byTooltip('Library and settings'));
+      await t.pumpAndSettle();
+      if (item.startsWith('Export')) await shot(t, 'backup_menu');
+      await t.tap(find.text(item));
+      for (var i = 0; i < 5; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        );
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    app.setAccent(Accent.green);
+    await menu('Export playlists and settings…');
+    expect(find.text('Playlists and settings exported'), findsOneWidget);
+
+    app.setAccent(Accent.purple);
+    app.playlists.delete(app.playlists.named('Road trip')!);
+    app.playlists.removeAt(app.playlists.named('Morning')!, {0});
+    await menu('Import playlists and settings…');
+    expect(find.textContaining('1 playlist here differs'), findsOneWidget);
+    await shot(t, 'backup_import');
+    await t.tap(find.text('Replace'));
+    await t.pumpAndSettle();
+    expect(entries('Morning'), ['Two.mp3', 'Three.mp3', 'Four.mp3']);
+    expect(entries('Road trip'), ['One.mp3']);
+    expect(app.accent.value, Accent.green);
+
+    answer = '${dir.path}/One.mp3';
+    await menu('Import playlists and settings…');
+    expect(find.textContaining('isn\'t a Music Player export'), findsOneWidget);
+    answer = null;
+    await menu('Import playlists and settings…');
+    expect(find.byType(AlertDialog), findsNothing);
+    await finish(t);
+  });
+
+  testWidgets('shows a hand over anything clickable', (t) async {
+    await start(t);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    Future<void> cursor(Finder f, [MouseCursor? want]) async {
+      await mouse.moveTo(t.getCenter(f.first));
+      await t.pumpAndSettle();
+      expect(
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+        want ?? SystemMouseCursors.click,
+        reason: '$f',
+      );
+    }
+
+    await cursor(find.text('Morning'));
+    await cursor(find.text('Queue'));
+    await cursor(find.byTooltip('Import from YouTube'));
+    await cursor(find.byTooltip('Play all'));
+    await cursor(find.text('Two'), SystemMouseCursors.basic); // Only selects.
+
+    await t.tap(find.text('Two'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await cursor(find.text('Add to queue'));
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Morning'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await cursor(find.text('Rename'));
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Sort'));
+    await t.pumpAndSettle();
+    await cursor(find.text('Newest files first'));
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Library and settings'));
+    await t.pumpAndSettle();
+    await cursor(find.text('Refresh library'));
+    await t.tap(find.text('Settings…'));
+    await t.pumpAndSettle();
+    await cursor(find.byTooltip('Green'));
+    await cursor(find.text('Normalize volume'));
+    await cursor(find.byType(Switch));
+    await cursor(find.text('Done'));
+    await mouse.removePointer();
+    await finish(t);
+  });
+
   testWidgets('settings, song menu and accents', (t) async {
     await start(t);
     await t.tap(find.text('Two'), buttons: kSecondaryButton);

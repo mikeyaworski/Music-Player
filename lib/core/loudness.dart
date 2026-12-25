@@ -43,6 +43,22 @@ class Loudness {
     }
   }
 
+  /// Everything measured so far, for a backup.
+  Map<String, dynamic> get measured => Map.of(_known);
+
+  /// Takes over measurements from a backup. They only count for files with the
+  /// same size and date, so wrong ones do no harm.
+  void addMeasured(Map<String, dynamic> from) {
+    from.forEach((path, v) {
+      if (v is List &&
+          (v.length == 2 || v.length == 4) &&
+          !v.any((e) => e is! num)) {
+        _known.putIfAbsent(path, () => v.cast<num>());
+      }
+    });
+    _save();
+  }
+
   List<num>? _entry(Song s) {
     final e = _known[s.path];
     return e != null && e[0] == s.size && e[1] == s.modifiedMs ? e : null;

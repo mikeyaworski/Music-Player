@@ -209,6 +209,9 @@ class YoutubeImport extends ChangeNotifier {
   bool _progressLine = false;
   int added = 0, alreadyHere = 0;
 
+  /// How many entries of the playlist are a video it already had.
+  int repeats = 0;
+
   /// YouTube IDs in playlist order.
   List<String> ids = const [];
   Process? _process;
@@ -243,7 +246,7 @@ class YoutubeImport extends ChangeNotifier {
     log.clear();
     playlistName = '';
     ids = const [];
-    done = total = added = alreadyHere = 0;
+    done = total = added = alreadyHere = repeats = 0;
     fraction = 0;
     status = 'Getting ready…';
     notifyListeners();
@@ -261,6 +264,7 @@ class YoutubeImport extends ChangeNotifier {
           : await _list(target.playlist!, temp);
       if (_cancelled) return false;
       ids = {for (final e in entries) e.id}.toList();
+      repeats = entries.length - ids.length;
       final titles = {for (final e in entries) e.id: e.title};
       final missing = ids.where((id) => !have.contains(id)).toList();
       alreadyHere = ids.length - missing.length;

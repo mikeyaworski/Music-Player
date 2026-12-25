@@ -73,6 +73,27 @@ Future<void> requestStorageAccess() =>
 Future<List<String>> storageRoots() async =>
     (await _system.invokeListMethod<String>('storageRoots'))!;
 
+/// Asks where to save a ZIP. False if the user cancelled.
+Future<bool> saveZip(String name, Uint8List bytes) async {
+  if (Platform.isAndroid) {
+    return (await _system.invokeMethod<bool>('saveFile', {
+      'name': name,
+      'bytes': bytes,
+    }))!;
+  }
+  final path = await _system.invokeMethod<String>('pickSaveFile', name);
+  if (path == null) return false;
+  await File(path).writeAsBytes(bytes, flush: true);
+  return true;
+}
+
+/// Asks for a ZIP and returns its contents. Null if the user cancelled.
+Future<Uint8List?> openZip() async {
+  if (Platform.isAndroid) return _system.invokeMethod<Uint8List>('openFile');
+  final path = await _system.invokeMethod<String>('pickFile');
+  return path == null ? null : File(path).readAsBytes();
+}
+
 Future<String?> pickFolderWithSystemDialog() async {
   final path = await _system.invokeMethod<String>('pickFolder');
   return Platform.isWindows ? path?.replaceAll('\\', '/') : path;

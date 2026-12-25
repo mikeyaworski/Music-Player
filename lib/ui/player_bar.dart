@@ -86,6 +86,7 @@ class PlayerBar extends StatelessWidget {
       borderRadius: panelRadius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: () => _expand(context, player),
         child: Column(
           mainAxisSize: MainAxisSize.min,
