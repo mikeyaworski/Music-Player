@@ -17,7 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 /** Storage permission and locations for the Dart side. */
-@SuppressLint("StaticFieldLeak") // Cleared in MainActivity.onDestroy.
+@SuppressLint("StaticFieldLeak") // Cleared in PlayerActivity.onDestroy.
 object Storage {
     var activity: Activity? = null
 
@@ -28,6 +28,10 @@ object Storage {
                 "hasStorageAccess" -> result.success(hasAccess(context))
                 "requestStorageAccess" -> {
                     requestAccess()
+                    result.success(null)
+                }
+                "showIcon" -> {
+                    LauncherIcon.color = call.arguments as String
                     result.success(null)
                 }
                 "storageRoots" -> result.success(roots(context))
@@ -75,6 +79,7 @@ object Storage {
 
     private const val PICK_FILE = 2
     private var picked: ((Uri?) -> Unit)? = null
+    val picking get() = picked != null
 
     /** Lets the user choose a file, and answers with what [use] makes of it. */
     private fun pick(ask: Intent, result: MethodChannel.Result, use: (Uri?) -> Any?) {

@@ -7,6 +7,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "media_controls.h"
 #include "taskbar_buttons.h"
@@ -38,6 +39,9 @@ class FlutterWindow : public Win32Window {
   // Starts [program], a newer version of this one, and closes the window.
   bool Restart(const std::wstring& program);
   void SendButton(const char* name);
+  // Shows the app's icon in this accent color on the window and the taskbar.
+  void ShowIcon(const std::string& color);
+  HICON big_icon_ = nullptr, small_icon_ = nullptr;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   std::unique_ptr<MediaControls> media_controls_;
   std::unique_ptr<TaskbarButtons> taskbar_buttons_;

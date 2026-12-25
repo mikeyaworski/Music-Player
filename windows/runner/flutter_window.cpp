@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
 #include "utils.h"
 
 namespace {
@@ -31,7 +32,10 @@ T Get(const flutter::EncodableMap& map, const char* key) {
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  if (big_icon_) ::DestroyIcon(big_icon_);
+  if (small_icon_) ::DestroyIcon(small_icon_);
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -110,6 +114,10 @@ void FlutterWindow::SetUpChannel() {
       const auto* path = std::get_if<std::string>(call.arguments());
       bool ok = path && Restart(ToWide(*path));
       result->Success(flutter::EncodableValue(ok));
+    } else if (call.method_name() == "showIcon") {
+      const auto* color = std::get_if<std::string>(call.arguments());
+      if (color) ShowIcon(*color);
+      result->Success();
     } else if (call.method_name() == "claimKeys") {
       const auto* claim = std::get_if<bool>(call.arguments());
       media_controls_->ClaimKeys(claim && *claim);
@@ -136,6 +144,27 @@ bool FlutterWindow::Restart(const std::wstring& program) {
   ::CloseHandle(process.hProcess);
   ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
   return true;
+}
+
+void FlutterWindow::ShowIcon(const std::string& color) {
+  const int id = color == "blue"    ? IDI_BLUE_ICON
+                 : color == "green" ? IDI_GREEN_ICON
+                 : color == "red"   ? IDI_RED_ICON
+                                    : IDI_APP_ICON;
+  const UINT dpi = ::GetDpiForWindow(GetHandle());
+  auto show = [&](WPARAM kind, int metric, HICON& icon) {
+    const int size = ::GetSystemMetricsForDpi(metric, dpi);
+    auto fresh = static_cast<HICON>(
+        ::LoadImageW(::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(id),
+                     IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+    if (!fresh) return;
+    ::SendMessageW(GetHandle(), WM_SETICON, kind,
+                   reinterpret_cast<LPARAM>(fresh));
+    if (icon) ::DestroyIcon(icon);
+    icon = fresh;
+  };
+  show(ICON_BIG, SM_CXICON, big_icon_);
+  show(ICON_SMALL, SM_CXSMICON, small_icon_);
 }
 
 void FlutterWindow::SendButton(const char* name) {

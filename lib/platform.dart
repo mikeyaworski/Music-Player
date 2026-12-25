@@ -46,6 +46,11 @@ void claimMediaKeys(bool claim) {
   }
 }
 
+/// Shows the app's icon in an accent color: on Android's home screen, on the
+/// Windows taskbar or in the Mac's Dock.
+void showIcon(String color) =>
+    _system.invokeMethod<void>('showIcon', color).ignore();
+
 /// Whether the system has a file manager to open folders in.
 bool get canShowFolders => !Platform.isAndroid;
 

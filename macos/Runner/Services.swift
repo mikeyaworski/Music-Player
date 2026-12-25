@@ -50,6 +50,11 @@ final class Services {
         case "pickFolder": MusicFolder.pick { result($0) }
         case "pickFile": ZipFile.pick { result($0) }
         case "pickSaveFile": ZipFile.pickNew(named: path) { result($0) }
+        case "showIcon":
+          // In the Dock, for as long as the app runs. Without a picture, as for
+          // purple, it is the app's own icon again.
+          NSApp.applicationIconImage = NSImage(named: "Icon-\(path)")
+          result(nil)
         case "openFolder": result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
         case "openLink":
           let link = URL(string: path)

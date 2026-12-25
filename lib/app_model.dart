@@ -91,6 +91,9 @@ class AppModel {
       dir,
     );
     await app._restore();
+    void showIcon() => platform.showIcon(app.accent.value.name);
+    app.accent.addListener(showIcon);
+    showIcon();
     app.updater = platform.createUpdater(dir)?..setAutomatic(app.checkUpdates);
     return app;
   }

@@ -1,7 +1,9 @@
 package com.offlinemusic.music_player
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
@@ -70,7 +72,8 @@ object Playback {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "open" -> {
-                    connectService()
+                    // Not for the last song that is only shown when the app opens.
+                    if (call.argument<Boolean>("play")!!) connectService()
                     exo.setMediaItem(
                         item(call.argument("track")!!),
                         call.argument<Number>("startMs")!!.toLong(),
@@ -84,7 +87,10 @@ object Playback {
                     exo.currentMediaItem?.let { gains[it.mediaId] = call.arguments as Double }
                     applyGain()
                 }
-                "play" -> exo.play()
+                "play" -> {
+                    connectService()
+                    exo.play()
+                }
                 "pause" -> exo.pause()
                 "stop" -> {
                     // Without a song, the notification goes away too.
@@ -294,13 +300,14 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val builder = MediaSession.Builder(this, Playback.sessionPlayer)
             .setBitmapLoader(NoArtwork)
-        packageManager.getLaunchIntentForPackage(packageName)?.let {
-            builder.setSessionActivity(
-                android.app.PendingIntent.getActivity(
-                    this, 0, it, android.app.PendingIntent.FLAG_IMMUTABLE,
-                ),
-            )
-        }
+        // Not the launcher's entry, as that is another one after the icon changed.
+        val open = Intent(this, PlayerActivity::class.java)
+            .setAction(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        builder.setSessionActivity(
+            PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE),
+        )
         session = builder.build()
     }
 
