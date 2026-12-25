@@ -8,14 +8,13 @@ import os
 import struct
 import zlib
 
-WHITE, BLACK = (0xFF, 0xFF, 0xFF), (0x11, 0x11, 0x12)
-# Top and bottom of the background, and the triangle. Android's newer icons have
-# the same colors in res/drawable.
+# Top and bottom of the background, behind a white triangle. Android's newer icons
+# have the same colors in res/drawable.
 COLORS = {
-    "purple": ((0x9A, 0x6B, 0xF5), (0x5F, 0x35, 0xC4), WHITE),
-    "blue": ((0x55, 0x9D, 0xFF), (0x1C, 0x5F, 0xCC), WHITE),
-    "green": ((0x2C, 0xE2, 0x6E), (0x12, 0xA8, 0x48), BLACK),
-    "red": ((0xFA, 0x65, 0x6E), (0xC2, 0x26, 0x32), WHITE),
+    "purple": ((0x9A, 0x6B, 0xF5), (0x5F, 0x35, 0xC4)),
+    "blue": ((0x55, 0x9D, 0xFF), (0x1C, 0x5F, 0xCC)),
+    "green": ((0x20, 0xCC, 0x5E), (0x0C, 0x8C, 0x3C)),
+    "red": ((0xFA, 0x65, 0x6E), (0xC2, 0x26, 0x32)),
 }
 # Points right. Placed so that its centre of mass is the icon's centre.
 TRIANGLE = [(0.395, 0.315), (0.395, 0.685), (0.71, 0.5)]
@@ -43,9 +42,9 @@ def draw(size, color):
             disc = 0.5 + (0.48 - math.hypot(x - 0.5, y - 0.5)) * size
             tri = 0.5 + (ROUNDING - triangle_distance(x, y)) * size
             disc, tri = max(0, min(1, disc)), max(0, min(1, tri))
-            for a, b, front in zip(*COLORS[color]):
+            for a, b in zip(*COLORS[color]):
                 c = a + (b - a) * y
-                row.append(round(c + (front - c) * tri))
+                row.append(round(c + (255 - c) * tri))
             row.append(round(255 * disc))
         rows.append(bytes(row))
     return rows
