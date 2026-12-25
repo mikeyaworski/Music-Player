@@ -18,6 +18,7 @@ import 'package:music_player/engine/audio_engine.dart';
 import 'package:music_player/main.dart';
 import 'package:music_player/platform.dart' as platform;
 import 'package:music_player/player.dart';
+import 'package:music_player/ui/player_bar.dart';
 import 'package:music_player/ui/theme.dart';
 
 class FakeEngine extends AudioEngine {
@@ -191,6 +192,51 @@ void main() {
     expect(app.player.playing, isTrue);
     expect(find.text('Café del Mar'), findsOneWidget);
     expect(find.text('Three'), findsNothing);
+    await finish(t);
+  });
+
+  testWidgets('the player bar has the song menu and links the artist', (
+    t,
+  ) async {
+    await start(t);
+    await play(t, 'Café del Mar');
+    await t.tap(find.text('Queue'));
+    await t.pumpAndSettle();
+    final bar = find.byType(PlayerBar);
+    final title = find.descendant(of: bar, matching: find.text('Café del Mar'));
+    Future<void> choose(String action) async {
+      await t.tap(title, buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      expect(find.text('Show in folder'), findsOneWidget);
+      if (action == 'Add to queue') await shot(t, 'bar_menu');
+      await t.tap(find.text(action));
+      await t.pumpAndSettle();
+    }
+
+    await choose('Add to queue');
+    expect(app.player.queue.queued, ['One.mp3']);
+    await choose('Add to playlist…');
+    await t.tap(
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('Morning'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(entries('Morning'), contains('One.mp3'));
+
+    final line = find.descendant(
+      of: bar,
+      matching: find.textContaining('Björk', findRichText: true),
+    );
+    await t.tapAt(t.getTopLeft(line.last) + const Offset(8, 8));
+    await t.pumpAndSettle();
+    final field = t.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, 'artist:"Björk"');
+    expect(find.byTooltip('Play Café del Mar'), findsNothing); // It's playing.
+    expect(find.byTooltip('Pause Café del Mar'), findsOneWidget);
+    expect(find.text('Two'), findsNothing);
+    await shot(t, 'bar_artist');
     await finish(t);
   });
 
@@ -695,6 +741,12 @@ void main() {
     await t.tap(find.text('Two'));
     await t.pumpAndSettle();
     await shot(t, 'phone_songs');
+    await t.longPress(find.text('Two').last);
+    await t.pumpAndSettle();
+    expect(find.text('Add to queue'), findsOneWidget);
+    expect(find.text('Select'), findsNothing); // The bar's menu, not a row's.
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
     await t.tap(find.text('Two').last);
     await t.pumpAndSettle();
     await shot(t, 'phone_player');

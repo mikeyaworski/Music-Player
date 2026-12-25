@@ -57,6 +57,11 @@ class _HomeState extends State<Home> {
     _search.clear();
   });
 
+  void _showArtist(String artist) {
+    _go(_Tab.songs);
+    _search.text = SongSearch.forArtist(artist);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -112,7 +117,7 @@ class _HomeState extends State<Home> {
                   ],
                 ),
               ),
-              const PlayerBar(wide: true),
+              PlayerBar(wide: true, onArtist: _showArtist),
               const SizedBox(height: 8),
             ],
           ),
@@ -134,7 +139,7 @@ class _HomeState extends State<Home> {
             children: [
               _header(context, playlist, narrow: true),
               Expanded(child: _content(context, playlist, narrow: true)),
-              const PlayerBar(wide: false),
+              PlayerBar(wide: false, onArtist: _showArtist),
             ],
           ),
         ),
@@ -711,11 +716,11 @@ class _HomeState extends State<Home> {
       _sortedFrom = all;
       _sortedBy = by;
     }
-    final words = searchWords(_search.text);
-    if (words.isEmpty) return _sorted;
+    final search = SongSearch(_search.text);
+    if (search.isEmpty) return _sorted;
     return [
       for (final s in _sorted)
-        if (matches(s, words)) s,
+        if (search.matches(s)) s,
     ];
   }
 
@@ -754,14 +759,15 @@ class _HomeState extends State<Home> {
                       )
               : const Center(child: Text('Choose a playlist.'));
         }
-        final words = searchWords(_search.text);
+        final search = SongSearch(_search.text);
         final rows = <SongRow>[];
         for (var i = 0; i < playlist.entries.length; i++) {
           final e = playlist.entries[i], song = app.library.find(e.path);
           if (song == null) {
-            final label = fold('${e.label} ${e.path}');
-            if (words.every(label.contains)) rows.add(SongRow.missing(e, i));
-          } else if (matches(song, words)) {
+            if (search.matchesLabel('${e.label} ${e.path}')) {
+              rows.add(SongRow.missing(e, i));
+            }
+          } else if (search.matches(song)) {
             rows.add(SongRow(song, i));
           }
         }
@@ -769,9 +775,9 @@ class _HomeState extends State<Home> {
           key: ValueKey('playlist ${playlist.name}'),
           rows: rows,
           playlist: playlist,
-          reorderable: words.isEmpty,
+          reorderable: search.isEmpty,
           empty: Text(
-            words.isEmpty
+            search.isEmpty
                 ? 'Nothing here yet. Use a song\'s menu to add it.'
                 : 'No songs match your search.',
           ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_model.dart';
 import '../core/playlists.dart';
 import '../core/song.dart';
+import '../platform.dart' as platform;
 
 String count(int n) => n == 1 ? '1 song' : '$n songs';
 
@@ -70,6 +71,69 @@ class _NameDialogState extends State<_NameDialog> {
     ],
   );
 }
+
+/// What can be done with [songs] anywhere they are shown.
+List<PopupMenuEntry<VoidCallback>> songActions(
+  BuildContext context,
+  List<Song> songs,
+) {
+  final app = AppScope.of(context);
+  return [
+    PopupMenuItem(
+      value: () => app.player.playNext(songs),
+      child: const Text('Play next'),
+    ),
+    PopupMenuItem(
+      value: () => app.player.addToQueue(songs),
+      child: const Text('Add to queue'),
+    ),
+    PopupMenuItem(
+      value: () => addToPlaylist(context, songs),
+      child: const Text('Add to playlist…'),
+    ),
+  ];
+}
+
+PopupMenuEntry<VoidCallback> showInFolderAction(
+  BuildContext context,
+  Song song,
+) {
+  final app = AppScope.of(context);
+  return PopupMenuItem(
+    value: () => app.showInFolder(song),
+    child: const Text('Show in folder'),
+  );
+}
+
+/// Opens a menu at [at] and does what is chosen. True if anything was.
+Future<bool> showActions(
+  BuildContext context,
+  Offset at,
+  List<PopupMenuEntry<VoidCallback>> items,
+) async {
+  final screen = Overlay.of(context).context.size!;
+  final action = await showMenu<VoidCallback>(
+    popUpAnimationStyle: AnimationStyle.noAnimation,
+    context: context,
+    position: RelativeRect.fromLTRB(
+      at.dx,
+      at.dy,
+      screen.width - at.dx,
+      screen.height - at.dy,
+    ),
+    items: items,
+  );
+  if (action == null || !context.mounted) return false;
+  action();
+  return true;
+}
+
+/// The menu of a single song outside of a list.
+Future<void> showSongMenu(BuildContext context, Offset at, Song song) =>
+    showActions(context, at, [
+      ...songActions(context, [song]),
+      if (platform.canShowFolders) showInFolderAction(context, song),
+    ]);
 
 Future<void> addToPlaylist(BuildContext context, List<Song> songs) async {
   final app = AppScope.of(context);

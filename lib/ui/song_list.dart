@@ -160,44 +160,28 @@ class _SongListState extends State<SongList> {
 
   Future<void> _menu(Offset at, int row) async {
     if (_mouse && !_selected.contains(row)) _selectOnly(row);
-    final targets = _targets(row);
-    final screen = Overlay.of(context).context.size!;
-    final action = await showMenu<void Function(List<int>)>(
-      popUpAnimationStyle: AnimationStyle.noAnimation,
-      context: context,
-      position: RelativeRect.fromLTRB(
-        at.dx,
-        at.dy,
-        screen.width - at.dx,
-        screen.height - at.dy,
-      ),
-      items: [
-        if (targets.any((i) => widget.rows[i].song != null)) ...[
-          PopupMenuItem(value: _playNext, child: const Text('Play next')),
-          PopupMenuItem(value: _queue, child: const Text('Add to queue')),
-          PopupMenuItem(value: _addTo, child: const Text('Add to playlist…')),
-        ],
-        if (widget.playlist != null)
-          PopupMenuItem(
-            value: _remove,
-            child: const Text('Remove from playlist'),
-          ),
-        if (platform.canShowFolders &&
-            targets.length == 1 &&
-            widget.rows[targets.single].song != null)
-          PopupMenuItem(
-            value: (t) =>
-                AppScope.of(context).showInFolder(widget.rows[t.single].song!),
-            child: const Text('Show in folder'),
-          ),
-        if (!_mouse && !_picking)
-          PopupMenuItem(
-            value: (t) => _toggle(t.single),
-            child: const Text('Select'),
-          ),
-      ],
-    );
-    if (action != null && mounted) action(targets);
+    final targets = _targets(row), songs = _songs(targets);
+    await showActions(context, at, [
+      if (songs.isNotEmpty)
+        for (final item in songActions(context, songs))
+          if (item case PopupMenuItem(:final value?, :final child))
+            PopupMenuItem(
+              value: () {
+                value();
+                _done();
+              },
+              child: child,
+            ),
+      if (widget.playlist != null)
+        PopupMenuItem(
+          value: () => _remove(targets),
+          child: const Text('Remove from playlist'),
+        ),
+      if (platform.canShowFolders && targets.length == 1 && songs.isNotEmpty)
+        showInFolderAction(context, songs.single),
+      if (!_mouse && !_picking)
+        PopupMenuItem(value: () => _toggle(row), child: const Text('Select')),
+    ]);
   }
 
   List<Song> _songs(List<int> rows) => [
@@ -208,11 +192,6 @@ class _SongListState extends State<SongList> {
   /// Leaves the phone's select mode once its songs have been dealt with.
   void _done() {
     if (_picking) _clear();
-  }
-
-  void _playNext(List<int> rows) {
-    AppScope.of(context).player.playNext(_songs(rows));
-    _done();
   }
 
   void _queue(List<int> rows) {
