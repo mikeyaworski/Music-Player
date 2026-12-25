@@ -21,7 +21,7 @@ jobs:
   signing:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The app would otherwise keep updating itself to the same release.
       - name: Check the version
         if: startsWith(github.ref, 'refs/tags/')
@@ -42,18 +42,18 @@ jobs:
             export PASSWORD=$(printf %s "$PASSWORD" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
             keytool -list -keystore key.jks -alias release -storepass:env PASSWORD
           } 2>&1 | tee log-signing.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: log-signing
           path: log-signing.txt
 
   macos:
-    needs: android # Mac minutes cost the most, so fail elsewhere first.
+    needs: signing
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Flutter
         run: |
           git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
@@ -79,11 +79,11 @@ jobs:
           ln -s /Applications dmg/Applications
           hdiutil create -volname "Music Player" -srcfolder dmg -format UDZO \
             music-player.dmg 2>&1 | tee -a log-macos.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: music-player.dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: log-macos
@@ -94,7 +94,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Flutter
         run: |
           git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter.git /c/flutter
@@ -108,11 +108,11 @@ jobs:
         run: |
           Rename-Item build/windows/x64/runner/Release "Music Player"
           Compress-Archive "build/windows/x64/runner/Music Player" music-player.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: music-player.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: log-windows
@@ -123,8 +123,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: microsoft
           java-version: 21
@@ -149,11 +149,11 @@ jobs:
             mv build/app/outputs/flutter-apk/app-release.apk music-player.apk
             $(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner verify --print-certs music-player.apk
           } 2>&1 | tee log-android.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: music-player.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: log-android
@@ -164,7 +164,7 @@ jobs:
     needs: [macos, windows, android]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: "{macos,windows,android}"
           merge-multiple: true
@@ -182,8 +182,8 @@ jobs:
     needs: [signing, macos, windows, android, release]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: log-*
           path: logs
