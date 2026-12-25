@@ -137,13 +137,13 @@ jobs:
         run: |
           set -o pipefail
           { flutter build apk --release --target-platform android-arm64
-            mv build/app/outputs/flutter-apk/app-release.apk music-player-android.apk
-            $(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner verify --print-certs music-player-android.apk
+            mv build/app/outputs/flutter-apk/app-release.apk music-player.apk
+            $(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner verify --print-certs music-player.apk
           } 2>&1 | tee log-android.txt
       - uses: actions/upload-artifact@v4
         with:
           name: android
-          path: music-player-android.apk
+          path: music-player.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -164,7 +164,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --title "Music Player $GITHUB_REF_NAME" --generate-notes music-player-*
+            --title "Music Player $GITHUB_REF_NAME" --generate-notes music-player*
 
   # Saves the outcome and logs under refs/ci/report, readable with plain git:
   # git fetch origin refs/ci/report && git show FETCH_HEAD:logs/release.txt
