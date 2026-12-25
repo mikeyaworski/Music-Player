@@ -156,6 +156,17 @@ class PlayerController extends ChangeNotifier {
     _start();
   }
 
+  /// Call when the library has the new title, artist or album of a song.
+  void retagged(String path) {
+    final song = current;
+    if (!_ended && song?.path == path) {
+      if (!engine.retagged(_loaded = _track(song!))) {
+        return _start(play: playing, startMs: position.value);
+      }
+    }
+    libraryChanged();
+  }
+
   /// Call when the library changed: the preloaded song may be gone.
   void libraryChanged() => _changed(() {});
 

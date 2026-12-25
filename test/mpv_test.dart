@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:music_player/core/library.dart';
 import 'package:music_player/core/play_queue.dart';
 import 'package:music_player/core/loudness.dart';
+import 'package:music_player/core/tags.dart';
 import 'package:music_player/engine/mpv_engine.dart';
 import 'package:music_player/engine/mpv_loudness.dart';
 import 'package:music_player/player.dart';
@@ -70,6 +71,35 @@ void main() {
       await until(() => !player.playing, 'the end');
       player.play();
       await until(() => player.playing && on('ü 日本.opus'), 'playing again');
+    }, timeout: const Timeout(Duration(seconds: 40)));
+
+    test('goes on while the tags of its songs are edited', () async {
+      final music = library.root!;
+      Future<void> edit(String name) async {
+        writeTags(File('$music/$name'), {'title': 'New $name, a longer title'});
+        await library.refresh();
+        player.retagged(name);
+      }
+
+      File('$music/c-broken.mp3').deleteSync();
+      await library.refresh();
+      player.playFrom(library.songs, 0);
+      await until(() => player.playing && on('a.mp3'), 'first song');
+      final at = player.position.value;
+      await edit('a.mp3'); // Playing now.
+      await edit('b.flac'); // Loaded to come next.
+      expect(player.current!.title, 'New a.mp3, a longer title');
+      expect(player.position.value, greaterThanOrEqualTo(at));
+      player.seek(1000);
+      await until(() => player.position.value >= 1000, 'seeking');
+      await until(() => on('b.flac'), 'second song');
+      await until(() => on('d.m4a'), 'third song');
+      await edit('d.m4a');
+      player.seek(500);
+      await until(() => on('ü 日本.opus'), 'last song');
+      expect(messages, isEmpty);
+      final names = Directory(music).listSync().map((f) => f.path);
+      expect(names.where((n) => n.contains('.syncthing')), isEmpty);
     }, timeout: const Timeout(Duration(seconds: 40)));
 
     test('leaves out the silence at both ends', () async {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import 'core/library.dart';
 import 'core/loudness.dart';
 import 'core/playlists.dart';
 import 'core/song.dart';
+import 'core/tags.dart';
 import 'platform.dart' as platform;
 import 'player.dart';
 import 'ui/theme.dart';
@@ -175,6 +177,33 @@ class AppModel {
     await library.refresh();
     player.libraryChanged();
     loudness.poke();
+  }
+
+  /// Changes the title, artist or album in the song's file; [edits] has only
+  /// the ones to change. Returns what went wrong, if anything.
+  Future<String?> editTags(Song song, Map<String, String> edits) async {
+    if (edits.isEmpty) return null;
+    try {
+      await _writeInBackground(library.absolute(song), edits);
+    } on TagWriteException catch (e) {
+      return e.message;
+    } on FileSystemException catch (e) {
+      return 'Couldn\'t save: ${e.osError?.message ?? e.message}';
+    }
+    try {
+      while (library.scanning) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      await library.refresh();
+    } on FileSystemException {
+      return null; // Saved; the next refresh will show it.
+    }
+    if (library.find(song.path) case final after?) {
+      loudness.retagged(song, after);
+      player.retagged(song.path);
+      loudness.poke();
+    }
+    return null;
   }
 
   List<Song> _withIds(List<String> ids) {
@@ -352,6 +381,10 @@ class AppModel {
       );
   }
 }
+
+// Top level so the isolate captures only these arguments.
+Future<void> _writeInBackground(String path, Map<String, String> edits) =>
+    Isolate.run(() => writeTags(File(path), edits));
 
 /// Makes the [AppModel] available to every screen.
 class AppScope extends InheritedWidget {

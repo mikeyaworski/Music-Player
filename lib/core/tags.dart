@@ -3,6 +3,10 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'files.dart';
+
+part 'tag_writer.dart';
+
 /// Text tags and duration read from an audio file. Artwork is skipped.
 class Tags {
   String title = '', artist = '', album = '', albumArtist = '';
@@ -39,13 +43,14 @@ const _maxBlock = 32 << 20;
 int _leadingInt(String s) =>
     int.tryParse(RegExp(r'^\s*(\d{1,6})').firstMatch(s)?.group(1) ?? '') ?? 0;
 
-/// Reads tags from [file]. Damaged files give whatever could be read.
-Tags readTags(File file) {
+/// Reads tags from [file]. Damaged files give whatever could be read. [ext] is
+/// for a file whose name doesn't end in its kind.
+Tags readTags(File file, {String? ext}) {
   final tags = Tags();
   final f = file.openSync();
   try {
     final r = _Reader(f);
-    final ext = file.path.split('.').last.toLowerCase();
+    ext ??= file.path.split('.').last.toLowerCase();
     final start = _id3v2(r, 0, tags);
     final magic = r.at(start, 12);
     if (_is(magic, 0, 'fLaC')) {

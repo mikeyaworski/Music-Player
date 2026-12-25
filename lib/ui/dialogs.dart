@@ -78,7 +78,6 @@ List<PopupMenuEntry<VoidCallback>> songActions(
   List<Song> songs,
 ) {
   final app = AppScope.of(context);
-  final liked = songs.every(app.playlists.isLiked);
   return [
     PopupMenuItem(
       value: () => app.player.playNext(songs),
@@ -92,13 +91,11 @@ List<PopupMenuEntry<VoidCallback>> songActions(
       value: () => addToPlaylist(context, songs),
       child: const Text('Add to playlist…'),
     ),
-    PopupMenuItem(
-      value: () => app.tryEdit(
-        () => app.playlists.setLiked(songs, !liked),
-        liked ? 'Removed from Liked' : 'Added to Liked',
+    if (songs.length == 1)
+      PopupMenuItem(
+        value: () => editSong(context, songs.single),
+        child: const Text('Edit details…'),
       ),
-      child: Text(liked ? 'Remove from Liked' : 'Like'),
-    ),
   ];
 }
 
@@ -142,6 +139,108 @@ Future<void> showSongMenu(BuildContext context, Offset at, Song song) =>
       ...songActions(context, [song]),
       if (platform.canShowFolders) showInFolderAction(context, song),
     ]);
+
+/// Lets the user change the title, artist and album of [song].
+Future<void> editSong(BuildContext context, Song song) =>
+    showDialog<void>(context: context, builder: (_) => _EditDialog(song));
+
+class _EditDialog extends StatefulWidget {
+  final Song song;
+  const _EditDialog(this.song);
+  @override
+  State<_EditDialog> createState() => _EditDialogState();
+}
+
+class _EditDialogState extends State<_EditDialog> {
+  late final Map<String, String> _before = {
+    'title': widget.song.title,
+    'artist': widget.song.artist,
+    'album': widget.song.album,
+  };
+  late final Map<String, TextEditingController> _text = {
+    for (final e in _before.entries)
+      e.key: TextEditingController(text: e.value),
+  };
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final c in _text.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final app = AppScope.of(context);
+    final edits = {
+      for (final MapEntry(key: field, value: c) in _text.entries)
+        if (c.text.trim() != _before[field]) field: c.text.trim(),
+    };
+    setState(() => _saving = true);
+    final error = await app.editTags(widget.song, edits);
+    if (!mounted) return;
+    if (error == null) return Navigator.pop(context);
+    setState(() {
+      _saving = false;
+      _error = error;
+    });
+  }
+
+  Widget _field(String field, String label, {String? hint}) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: TextField(
+      controller: _text[field],
+      autofocus: field == 'title',
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+      ),
+      onSubmitted: (_) => _save(),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Edit details'),
+    content: SizedBox(
+      width: 420,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // What is shown for a song without a title.
+            _field('title', 'Title', hint: baseTitle(widget.song.path)),
+            _field('artist', 'Artist'),
+            _field('album', 'Album'),
+            Text(
+              _error ?? 'Saved in the file ${widget.song.path}',
+              style: TextStyle(
+                color: _error == null
+                    ? Theme.of(context).colorScheme.onSurfaceVariant
+                    : Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _saving ? null : _save,
+        child: Text(_saving ? 'Saving…' : 'Save'),
+      ),
+    ],
+  );
+}
 
 /// Lets the user tick the playlists that [songs] should be in.
 Future<void> addToPlaylist(BuildContext context, List<Song> songs) async {

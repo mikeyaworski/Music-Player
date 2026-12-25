@@ -567,7 +567,6 @@ class _RowState extends State<_Row> {
       ],
     );
     final showActions = _hover || !w.wide;
-    final liked = song != null && AppScope.of(context).playlists.isLiked(song);
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -633,11 +632,7 @@ class _RowState extends State<_Row> {
                   album: links(artist: false),
                   like: song == null
                       ? const SizedBox.shrink()
-                      : Opacity(
-                          opacity: liked || _hover || !w.mouse ? 1 : 0,
-                          alwaysIncludeSemantics: true,
-                          child: LikeButton(song, size: 18),
-                        ),
+                      : LikeButton(song, size: 18, compact: true),
                   time: time,
                   actions: actions,
                 )
@@ -666,16 +661,9 @@ class _RowState extends State<_Row> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      if (liked) ...[
-                        Icon(
-                          Icons.favorite_rounded,
-                          size: 14,
-                          color: accent,
-                          semanticLabel: 'Liked',
-                        ),
-                        const SizedBox(width: 8),
-                      ],
                       time,
+                      if (song != null && !w.picking)
+                        LikeButton(song, compact: true),
                       actions,
                     ],
                   ),

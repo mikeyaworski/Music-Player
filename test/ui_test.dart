@@ -259,6 +259,62 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('edits the title, artist and album of a song', (t) async {
+    await start(t);
+    await play(t, 'Two');
+    Future<void> save() async {
+      await t.tap(find.text('Save'));
+      await t.pump();
+      for (var i = 0; i < 200; i++) {
+        if (find.text('Saving…').evaluate().isEmpty) break;
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      await t.pumpAndSettle();
+    }
+
+    Future<void> open(String title) async {
+      await t.tap(find.text(title).first, buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Edit details…'));
+      await t.pumpAndSettle();
+    }
+
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    await open('Two');
+    expect(t.widget<TextField>(fields.first).controller!.text, 'Two');
+    await t.enterText(fields.at(0), 'Renamed');
+    await t.enterText(fields.at(1), 'Someone');
+    await t.enterText(fields.at(2), 'Somewhere');
+    await shot(t, 'edit');
+    await save();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Renamed'), findsNWidgets(2)); // The list and the player.
+    final song = app.library.find('Two.mp3')!;
+    expect(
+      (song.title, song.artist, song.album),
+      (
+        'Renamed', 'Someone', 'Somewhere', //
+      ),
+    );
+    expect(app.player.current, same(song));
+    expect(entries('Morning'), contains('Two.mp3'));
+
+    File('${dir.path}/Three.mp3').deleteSync();
+    await open('Three');
+    await t.enterText(fields.at(0), 'Gone');
+    await save();
+    expect(find.textContaining('Couldn\'t save'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    await finish(t);
+  });
+
   testWidgets('ticks the playlists that songs are in', (t) async {
     await start(t);
     Finder tile(String name) => find.widgetWithText(CheckboxListTile, name);
@@ -333,27 +389,23 @@ void main() {
     expect(entries('Liked'), ['Two.mp3']);
     expect(app.playlists.playlists.first.name, 'Liked');
 
-    // From the menu, for several songs at once.
-    await t.tap(find.text('Four'), kind: PointerDeviceKind.mouse);
-    await t.sendKeyDownEvent(LogicalKeyboardKey.shift);
-    await t.tap(find.text('Two').first, kind: PointerDeviceKind.mouse);
-    await t.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    // Every row has a heart: Café del Mar, Four, Three.
+    await t.tap(find.byTooltip('Like').at(1));
     await t.pumpAndSettle();
-    await t.tap(find.text('Three'), buttons: kSecondaryButton);
-    await t.pumpAndSettle();
-    await t.tap(find.text('Like'));
-    await t.pumpAndSettle();
-    expect(entries('Liked'), ['Two.mp3', 'Four.mp3', 'Three.mp3']);
-    await t.pump(const Duration(seconds: 5));
-    await t.pumpAndSettle();
+    expect(entries('Liked'), ['Two.mp3', 'Four.mp3']);
     await shot(t, 'liked');
 
     // Both hearts of the song follow.
-    expect(find.byTooltip('Remove from Liked'), findsNWidgets(4));
+    expect(find.byTooltip('Remove from Liked'), findsNWidgets(3));
     await t.tap(find.byTooltip('Remove from Liked').last);
     await t.pumpAndSettle();
-    expect(entries('Liked'), ['Four.mp3', 'Three.mp3']);
-    expect(find.byTooltip('Remove from Liked'), findsNWidgets(2));
+    expect(entries('Liked'), ['Four.mp3']);
+    expect(find.byTooltip('Remove from Liked'), findsOneWidget);
+    await t.tap(find.text('Two').first, buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    expect(find.text('Like'), findsNothing); // Only the hearts do that.
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
     await finish(t);
   });
 

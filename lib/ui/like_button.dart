@@ -8,7 +8,15 @@ import 'theme.dart';
 class LikeButton extends StatelessWidget {
   final Song song;
   final double size;
-  const LikeButton(this.song, {super.key, this.size = 20});
+
+  /// Takes less room, for lists.
+  final bool compact;
+  const LikeButton(
+    this.song, {
+    super.key,
+    this.size = 20,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +28,10 @@ class LikeButton extends StatelessWidget {
         return IconButton(
           tooltip: liked ? 'Remove from Liked' : 'Like',
           iconSize: size,
+          padding: compact ? EdgeInsets.zero : null,
+          constraints: compact
+              ? const BoxConstraints.tightFor(width: 36, height: 40)
+              : null,
           color: liked ? Theme.of(context).colorScheme.primary : Grays.faint,
           onPressed: () =>
               app.tryEdit(() => app.playlists.setLiked([song], !liked)),

@@ -70,6 +70,10 @@ abstract class AudioEngine {
   /// Changes the [Track.gainDb] of the song that is playing.
   void setGain(double db);
 
+  /// The current song's file was replaced by one with the same audio and other
+  /// tags. False if the song has to be opened again to go on with it.
+  bool retagged(Track track) => false;
+
   /// 0 to 100.
   void setVolume(double volume) {}
   void dispose() {}

@@ -11,6 +11,9 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
   merge the versions or keep one. The order you drag playlists into is kept in
   `order.txt` next to them. The heart on a song puts it in the playlist
   `Liked`, which is a file like the others.
+- **Edit details** in a song's menu changes its title, artist and album in the
+  file itself. The new file is checked before it replaces the old one, and the
+  audio stays as it is.
 - **The song index, queue and settings** are small JSON files in the app's own
   data folder on each device. They are not synced and can be rebuilt with
   Refresh.

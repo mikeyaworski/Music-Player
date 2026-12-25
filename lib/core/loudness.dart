@@ -59,6 +59,14 @@ class Loudness {
     _save();
   }
 
+  /// Keeps the measurement of a song whose tags were changed.
+  void retagged(Song before, Song after) {
+    final e = _entry(before);
+    if (e == null) return;
+    _known[after.path] = [after.size, after.modifiedMs, ...e.skip(2)];
+    _save();
+  }
+
   List<num>? _entry(Song s) {
     final e = _known[s.path];
     return e != null && e[0] == s.size && e[1] == s.modifiedMs ? e : null;

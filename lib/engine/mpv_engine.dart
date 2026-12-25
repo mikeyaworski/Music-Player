@@ -178,6 +178,14 @@ class MpvEngine extends AudioEngine {
   void setGain(double db) =>
       _command(['set', 'volume-gain', db.toStringAsFixed(2)]);
 
+  /// The old file stays readable for as long as mpv has it open.
+  @override
+  bool retagged(Track track) {
+    _current = track;
+    _showNowPlaying();
+    return true;
+  }
+
   @override
   void setVolume(double volume) => _command(['set', 'volume', '$volume']);
 
