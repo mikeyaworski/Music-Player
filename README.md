@@ -83,11 +83,11 @@ macOS needs Xcode, and the build is for Apple Silicon only:
 
 ## Releases
 
-Pushing a version tag makes GitHub build everything and publish it as a release:
-
-    # First set the version in pubspec.yaml and lib/version.dart.
-    git tag v1.0.0
-    git push origin v1.0.0
+To release, change the version in `pubspec.yaml` (also the number after the `+`)
+and `lib/version.dart`, and push that to `master`. GitHub then builds everything,
+runs the tests, and if all goes well creates the tag and the release. Commits that
+leave the version alone don't build anything, except that a version whose build
+failed is tried again with the next commit.
 
 Only GitHub signs the APK. It gets the key from two repository secrets:
 `ANDROID_KEY`, which is the keystore file as Base64 text with the key under the
