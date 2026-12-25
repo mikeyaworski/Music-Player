@@ -14,11 +14,13 @@ import 'package:music_player/app_model.dart';
 import 'package:music_player/core/library.dart';
 import 'package:music_player/core/loudness.dart';
 import 'package:music_player/core/playlists.dart';
+import 'package:music_player/core/song.dart';
 import 'package:music_player/engine/audio_engine.dart';
 import 'package:music_player/main.dart';
 import 'package:music_player/platform.dart' as platform;
 import 'package:music_player/player.dart';
 import 'package:music_player/ui/player_bar.dart';
+import 'package:music_player/ui/song_list.dart';
 import 'package:music_player/ui/theme.dart';
 
 class FakeEngine extends AudioEngine {
@@ -665,6 +667,74 @@ void main() {
     await g.up();
     await t.pumpAndSettle();
     expect(entries('Morning'), ['Three.mp3', 'Four.mp3', 'Two.mp3']);
+    await finish(t);
+  });
+
+  testWidgets('a long drag speeds up', (t) async {
+    await start(t);
+    final songs = [
+      for (var i = 0; i < 100; i++) Song(path: '$i.mp3', title: 'Song $i'),
+    ];
+    app.playlists.create('Long', songs);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Long'));
+    await t.pumpAndSettle();
+    final scroll = t
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(SongList),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await t.pumpAndSettle();
+    final list = t.getRect(find.byType(SongList));
+
+    /// Frames of 1/60 s until the list stops at the top.
+    Future<int> toTop(TestGesture g) async {
+      for (var n = 0; n < 2000; n++) {
+        if (scroll.pixels == 0) return n;
+        await t.pump(const Duration(microseconds: 16667));
+      }
+      return -1;
+    }
+
+    // Far above the list: at the top in less than two seconds.
+    final at = Offset(list.center.dx, 60);
+    var g = await dragFrom(t, find.text('Song 99'), at);
+    expect(await toTop(g), inInclusiveRange(30, 120));
+    await t.pump();
+    await shot(t, 'long_drag');
+    await g.up(); // Still above the list.
+    await t.pumpAndSettle();
+    expect(entries('Long').take(3), ['99.mp3', '0.mp3', '1.mp3']);
+
+    // Just inside the edge it is slow enough to aim, at first.
+    scroll.jumpTo(1000);
+    await t.pumpAndSettle();
+    g = await dragFrom(
+      t,
+      find.text('Song 25'),
+      Offset(list.center.dx, list.top + 30 + 30),
+    );
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(microseconds: 16667));
+    }
+    final moved = 1000 - scroll.pixels;
+    expect(moved, inInclusiveRange(20, 250));
+
+    // The line follows the list though the mouse is still. To the side there
+    // is nowhere to land.
+    final before = entries('Long');
+    await g.moveTo(const Offset(100, 650));
+    await t.pump();
+    final stopped = scroll.pixels;
+    await t.pump(const Duration(milliseconds: 100));
+    expect(scroll.pixels, stopped);
+    await g.up();
+    await t.pumpAndSettle();
+    expect(entries('Long'), before);
     await finish(t);
   });
 

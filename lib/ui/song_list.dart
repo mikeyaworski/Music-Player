@@ -69,6 +69,8 @@ class _SongListState extends State<SongList> {
 
   /// The row that a dragged song would land in front of.
   int? _dropAt;
+  final _listKey = GlobalKey();
+  double _extent = 46; // Height of a row.
 
   bool get _mouse => !platform.isPhone;
 
@@ -250,10 +252,11 @@ class _SongListState extends State<SongList> {
             return LayoutBuilder(
               builder: (context, size) {
                 final wide = size.maxWidth >= 640;
-                final extent = wide ? 46.0 : 60.0;
+                final extent = _extent = wide ? 46.0 : 60.0;
                 Widget row(BuildContext _, int i) =>
                     _row(context, i, wide, playing);
                 final list = Scrollbar(
+                  key: _listKey,
                   controller: _scroll,
                   interactive: true,
                   child: widget.reorderable && !_mouse && !_picking
@@ -355,46 +358,51 @@ class _SongListState extends State<SongList> {
   /// and down to reorder the playlist that is shown.
   Widget _draggable(BuildContext context, int i, Widget child) {
     final targets = _targets(i);
-    final draggable = DragItem(
-      data: SongDrag(_songs(targets), widget.playlist?.name, {
-        for (final t in targets) widget.rows[t].index,
-      }),
-      label: targets.length == 1 ? widget.rows[i].title : count(targets.length),
-      child: child,
+    final drag = SongDrag(_songs(targets), widget.playlist?.name, {
+      for (final t in targets) widget.rows[t].index,
+    });
+    final label = targets.length == 1
+        ? widget.rows[i].title
+        : count(targets.length);
+    if (!widget.reorderable) {
+      return DragItem(data: drag, label: label, child: child);
+    }
+    return DropLine(
+      top: _dropAt == i,
+      bottom: _dropAt == i + 1 && i + 1 == widget.rows.length,
+      child: DragItem(
+        data: drag,
+        label: label,
+        onMove: (at) {
+          final to = _landing(at);
+          if (to != _dropAt) setState(() => _dropAt = to);
+        },
+        onEnd: (accepted) {
+          final to = _dropAt;
+          if (to == null) return;
+          setState(() => _dropAt = null);
+          if (!accepted) _moveTo(to, drag.indexes);
+        },
+        child: child,
+      ),
     );
-    if (!widget.reorderable) return draggable;
+  }
 
-    return Builder(
-      builder: (rowContext) {
-        int landing(Offset at) => inLowerHalf(rowContext, at) ? i + 1 : i;
-        return DragTarget<SongDrag>(
-          onWillAcceptWithDetails: (d) =>
-              d.data.playlist == widget.playlist!.name,
-          onMove: (d) {
-            final at = landing(d.offset);
-            if (at != _dropAt) setState(() => _dropAt = at);
-          },
-          onLeave: (_) => setState(() => _dropAt = null),
-          onAcceptWithDetails: (d) {
-            final app = AppScope.of(context), at = landing(d.offset);
-            _dropAt = null;
-            _clear();
-            app.tryEdit(
-              () => app.playlists.moveBefore(
-                widget.playlist!,
-                d.data.indexes,
-                at,
-              ),
-            );
-          },
-          builder: (_, _, _) => DropLine(
-            top: _dropAt == i,
-            bottom: _dropAt == i + 1 && i + 1 == widget.rows.length,
-            child: draggable,
-          ),
-        );
-      },
-    );
+  /// The row that something dropped at [at] would land in front of. Above and
+  /// below the list count as its edges, as that is where a long drag ends up.
+  int? _landing(Offset at) {
+    final box = _listKey.currentContext?.findRenderObject();
+    if (box is! RenderBox) return null;
+    final p = box.globalToLocal(at);
+    if (p.dx < 0 || p.dx > box.size.width) return null;
+    final y = p.dy.clamp(0, box.size.height) + _scroll.offset;
+    return (y / _extent).round().clamp(0, widget.rows.length);
+  }
+
+  void _moveTo(int at, Set<int> indexes) {
+    final app = AppScope.of(context);
+    _clear();
+    app.tryEdit(() => app.playlists.moveBefore(widget.playlist!, indexes, at));
   }
 }
 
