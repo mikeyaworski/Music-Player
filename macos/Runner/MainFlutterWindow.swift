@@ -12,7 +12,8 @@ class MainFlutterWindow: NSWindow {
     contentMinSize = NSSize(width: 380, height: 480)
     setContentSize(NSSize(width: 1100, height: 720))
     center()
-    setFrameAutosaveName("main")
+    // Fills the screen, apart from the menu bar and the Dock.
+    if let screen = NSScreen.main { setFrame(screen.visibleFrame, display: true) }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     services = Services(messenger: flutterViewController.engine.binaryMessenger)
