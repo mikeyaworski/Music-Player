@@ -1,0 +1,115 @@
+import Cocoa
+import FlutterMacOS
+
+/// Connects the Dart side to playback, loudness measuring and the file system.
+final class Services {
+  private let player: Player
+
+  init(messenger: FlutterBinaryMessenger) {
+    let playback = FlutterMethodChannel(name: "music_player/player", binaryMessenger: messenger)
+    let player = Player { playback.invokeMethod($0, arguments: $1) }
+    self.player = player
+    playback.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any]
+      switch call.method {
+      case "open":
+        guard let args, let song = Song(args["track"]) else { break }
+        player.open(
+          song, play: args["play"] as? Bool ?? false, startMs: args["startMs"] as? Int ?? 0)
+      case "setNext": player.setNext(Song(call.arguments))
+      case "setGain": player.setGain(call.arguments as? Double ?? 0)
+      case "setVolume": player.setVolume(call.arguments as? Double ?? 100)
+      case "play": player.play()
+      case "pause": player.pause()
+      case "seek": player.seek(ms: call.arguments as? Int ?? 0)
+      default: return result(FlutterMethodNotImplemented)
+      }
+      result(nil)
+    }
+
+    let queue = DispatchQueue(label: "loudness", qos: .utility)
+    FlutterMethodChannel(name: "music_player/loudness", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "measure", let file = call.arguments as? String else {
+          return result(FlutterMethodNotImplemented)
+        }
+        queue.async {
+          let reading = LoudnessMeter.measure(file)
+          DispatchQueue.main.async { result(reading) }
+        }
+      }
+
+    FlutterMethodChannel(name: "music_player/macos", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        let path = call.arguments as? String ?? ""
+        switch call.method {
+        case "dataDir": result(MusicFolder.dataDir())
+        case "hasStorageAccess": result(MusicFolder.restore())
+        case "pickFolder": MusicFolder.pick { result($0) }
+        case "openFolder": result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
+        case "showInFolder":
+          let exists = FileManager.default.fileExists(atPath: path)
+          if exists {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+          }
+          result(exists)
+        default: result(FlutterMethodNotImplemented)
+        }
+      }
+  }
+}
+
+extension Song {
+  init?(_ value: Any?) {
+    guard let map = value as? [String: Any], let id = map["id"] as? String,
+      let file = map["file"] as? String
+    else { return nil }
+    self.init(
+      id: id, file: file, title: map["title"] as? String ?? "",
+      artist: map["artist"] as? String ?? "", album: map["album"] as? String ?? "",
+      gainDb: map["gainDb"] as? Double ?? 0)
+  }
+}
+
+/// The app runs in the sandbox, so it can only touch the folder that the user
+/// chose. A bookmark keeps that permission for the next start.
+enum MusicFolder {
+  private static let key = "musicFolder"
+
+  static func dataDir() -> String? {
+    try? FileManager.default.url(
+      for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+    ).appendingPathComponent("Music Player").path
+  }
+
+  static func pick(_ done: @escaping (String?) -> Void) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = true
+    panel.message = "Choose your music folder"
+    panel.prompt = "Choose"
+    panel.begin { response in
+      guard response == .OK, let url = panel.url else { return done(nil) }
+      save(url)
+      done(url.path)
+    }
+  }
+
+  private static func save(_ url: URL) {
+    let bookmark = try? url.bookmarkData(options: .withSecurityScope)
+    UserDefaults.standard.set(bookmark, forKey: key)
+  }
+
+  static func restore() -> Bool {
+    guard let data = UserDefaults.standard.data(forKey: key) else { return false }
+    var stale = false
+    guard
+      let url = try? URL(
+        resolvingBookmarkData: data, options: .withSecurityScope, bookmarkDataIsStale: &stale),
+      url.startAccessingSecurityScopedResource()
+    else { return false }
+    if stale { save(url) }
+    return true
+  }
+}

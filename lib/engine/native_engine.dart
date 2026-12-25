@@ -1,12 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 import 'audio_engine.dart';
 
-/// Plays through Android's Media3 player; see Playback.kt.
-class AndroidEngine extends AudioEngine {
+/// Plays through the system: Media3 on Android (Playback.kt), AVAudioEngine on
+/// macOS (Player.swift).
+class NativeEngine extends AudioEngine {
   static const _channel = MethodChannel('music_player/player');
 
-  AndroidEngine() {
+  NativeEngine() {
     _channel.setMethodCallHandler((call) async {
       final event = switch (call.method) {
         'advanced' => Advanced(call.arguments as String),
@@ -16,6 +19,7 @@ class AndroidEngine extends AudioEngine {
         'position' => PositionChanged(call.arguments as int),
         'duration' => DurationChanged(call.arguments as int),
         'skip' => SkipPressed(call.arguments as bool),
+        'toggle' => TogglePressed(),
         _ => null,
       };
       if (event != null) onEvent(event);
@@ -48,10 +52,16 @@ class AndroidEngine extends AudioEngine {
   void seek(int ms) => _send('seek', ms);
   @override
   void setGain(double db) => _send('setGain', db);
+
+  /// A phone has its own volume buttons.
+  @override
+  void setVolume(double volume) {
+    if (!Platform.isAndroid) _send('setVolume', volume);
+  }
 }
 
-/// See LoudnessMeter.kt.
-class AndroidLoudnessMeter extends LoudnessMeter {
+/// See LoudnessMeter.kt and LoudnessMeter.swift.
+class NativeLoudnessMeter extends LoudnessMeter {
   static const _channel = MethodChannel('music_player/loudness');
 
   @override

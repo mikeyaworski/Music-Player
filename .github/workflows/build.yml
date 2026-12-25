@@ -1,0 +1,61 @@
+# Builds the app for every system. Pushing a tag such as v1.2.0 also publishes
+# the results as a GitHub release.
+name: Build
+on:
+  push:
+    tags: ["v*"]
+    branches: [macos]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          set -o pipefail
+          { sw_vers; xcodebuild -version; flutter build macos --release; } 2>&1 | tee -a log.txt
+      - name: Test
+        run: |
+          set -o pipefail
+          { flutter build macos --debug
+            xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
+              -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$RUNNER_TEMP/dd"
+          } 2>&1 | tee -a log.txt
+      - name: Pack
+        if: always()
+        run: |
+          app=build/macos/Build/Products/Release/music_player.app
+          codesign -d --entitlements - "$app" 2>&1 | tee -a log.txt
+          lipo -archs "$app/Contents/MacOS/music_player" | tee -a log.txt
+          mv "$app" "Music Player.app"
+          ditto -c -k --keepParent "Music Player.app" music-player-macos.zip
+          open "Music Player.app"; sleep 8; screencapture -x screen.png || true
+      # Temporary: lets the log be read with plain git while this is set up.
+      - name: Save log
+        if: always() && github.ref_name == 'macos'
+        run: |
+          git config user.name ci; git config user.email ci@localhost
+          git checkout -q --orphan log; git rm -rqf --cached .
+          git add -f log.txt; git add -f screen.png || true
+          git commit -qm log; git push -qf origin HEAD:refs/ci/macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: music-player-macos.zip

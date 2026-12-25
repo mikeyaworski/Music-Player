@@ -75,6 +75,9 @@ def ico(path):
 
 
 ico("windows/runner/resources/app_icon.ico")
+for size in [16, 32, 64, 128, 256, 512, 1024]:
+    with open(f"macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_{size}.png", "wb") as f:
+        f.write(png(size))
 for name, size in [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]:
     with open(f"android/app/src/main/res/mipmap-{name}/ic_launcher.png", "wb") as f:
         f.write(png(size))
