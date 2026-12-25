@@ -106,6 +106,10 @@ void FlutterWindow::SetUpChannel() {
                                  Get<bool>(*args, "playing"));
       }
       result->Success();
+    } else if (call.method_name() == "restart") {
+      const auto* path = std::get_if<std::string>(call.arguments());
+      bool ok = path && Restart(ToWide(*path));
+      result->Success(flutter::EncodableValue(ok));
     } else if (call.method_name() == "claimKeys") {
       const auto* claim = std::get_if<bool>(call.arguments());
       media_controls_->ClaimKeys(claim && *claim);
@@ -114,6 +118,24 @@ void FlutterWindow::SetUpChannel() {
       result->NotImplemented();
     }
   });
+}
+
+bool FlutterWindow::Restart(const std::wstring& program) {
+  // The new copy gives way to a visible window, but waits for a hidden one.
+  ::ShowWindow(GetHandle(), SW_HIDE);
+  STARTUPINFOW startup = {sizeof(startup)};
+  PROCESS_INFORMATION process = {};
+  if (!::CreateProcessW(program.c_str(), nullptr, nullptr, nullptr, FALSE, 0,
+                        nullptr, nullptr, &startup, &process)) {
+    ::ShowWindow(GetHandle(), SW_SHOW);
+    return false;
+  }
+  // Lets it come to the front once it has a window.
+  ::AllowSetForegroundWindow(process.dwProcessId);
+  ::CloseHandle(process.hThread);
+  ::CloseHandle(process.hProcess);
+  ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+  return true;
 }
 
 void FlutterWindow::SendButton(const char* name) {

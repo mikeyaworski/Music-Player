@@ -1,7 +1,7 @@
 # Music Player
 
 An offline music player for Windows, macOS and Android. Pick a folder; it reads the
-tags in the files, and plays them. No account, no artwork, no online lookups.
+tags in the files, and plays them. No account, no artwork, no online lookups of songs.
 
 ## What to know
 
@@ -29,11 +29,11 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
 - **Skipping silence**: the same measurement finds silence of a second or more at
   the start and end of songs, which is then left out of playback and the
   timeline. Both can be turned off in Settings.
-- **Internet**: the Android app has no internet permission, so it cannot go
-  online, and on macOS the sandbox stops it. On Windows the app makes no connections itself; Windows has no such
-  permission to withhold, so block `music_player.exe` in the firewall if you
-  want it enforced. The one online feature is the Windows-only YouTube
-  importer, which runs your own `yt-dlp`.
+- **Updates**: the app looks for a newer release on GitHub when it starts and
+  twice a day, and shows a button if there is one. It only downloads and installs
+  it once you confirm. Looking for updates is the only thing the app does online
+  by itself, and can be turned off in Settings. On macOS the app has to be in the
+  Applications folder for this, or another one that you can change.
 - **The importer** takes links to videos and playlists, several at a time if you like. It needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
   `Artist - Title [video id]`, and videos whose id is already in the library
   are skipped.
@@ -73,6 +73,7 @@ macOS needs Xcode, and the build is for Apple Silicon only:
 
 Pushing a version tag makes GitHub build everything and publish it as a release:
 
+    # First set the version in pubspec.yaml and lib/version.dart.
     git tag v1.0.0
     git push origin v1.0.0
 
@@ -93,6 +94,7 @@ first time; allow it under System Settings > Privacy & Security.
 - `lib/ui` – screens
 - `windows/runner/media_controls.cpp` – media keys, folder dialogs
 - `macos/Runner` – Mac playback, media keys, folder access
+- `macos/Installer` – helper that replaces the sandboxed Mac app when updating
 - `android/app/src/main/kotlin` – Android playback service and file access
 - `tool/make_icons.py` – draws the app icons
 

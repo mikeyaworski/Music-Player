@@ -21,6 +21,13 @@ jobs:
   signing:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      # The app would otherwise keep updating itself to the same release.
+      - name: Check the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          grep -q "^version: ${GITHUB_REF_NAME#v}+" pubspec.yaml
+          grep -q "'${GITHUB_REF_NAME#v}'" lib/version.dart
       - name: Check the Android key
         env:
           KEY: ${{ secrets.ANDROID_KEY }}

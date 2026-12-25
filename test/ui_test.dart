@@ -15,6 +15,7 @@ import 'package:music_player/core/library.dart';
 import 'package:music_player/core/loudness.dart';
 import 'package:music_player/core/playlists.dart';
 import 'package:music_player/core/song.dart';
+import 'package:music_player/core/updater.dart';
 import 'package:music_player/engine/audio_engine.dart';
 import 'package:music_player/main.dart';
 import 'package:music_player/platform.dart' as platform;
@@ -375,6 +376,43 @@ void main() {
     await tap(find.text('Done'));
     expect(entries('Morning'), ['Three.mp3', 'Four.mp3', 'Two.mp3']);
     await finish(t);
+  });
+
+  testWidgets('asks before updating', (t) async {
+    await start(t);
+    expect(find.text('Update available'), findsNothing);
+    final updater = Updater(
+      version: '1.0.0',
+      asset: 'x',
+      dataDir: dir.path,
+      install: (_) async => true,
+    );
+    app.updater = updater;
+    await t.tap(find.text('Queue')); // Shows the page again.
+    await t.pumpAndSettle();
+    updater
+      ..latest = '1.1.0'
+      ..stage = UpdateStage.available
+      ..setAutomatic(false);
+    await t.tap(find.text('Songs').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Update available'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('You have 1.0.0.'), findsOneWidget);
+    await shot(t, 'update');
+    await t.tap(find.text('Later'));
+    await t.pumpAndSettle();
+    expect(updater.stage, UpdateStage.available);
+    await t.tap(find.byTooltip('Library and settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Settings…'));
+    await t.pumpAndSettle();
+    expect(find.text('Version 1.0.0. 1.1.0 is available.'), findsOneWidget);
+    await shot(t, 'update_settings');
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    await finish(t);
+    updater.dispose();
   });
 
   testWidgets('likes songs', (t) async {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_model.dart';
 import '../platform.dart' as platform;
 import 'theme.dart';
+import 'update.dart';
 
 Future<void> showSettings(BuildContext context) => showDialog<void>(
   context: context,
@@ -72,6 +73,19 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                   value: app.ownMediaKeys,
                   onChanged: (on) => setState(() => app.setOwnMediaKeys(on)),
                 ),
+              if (app.updater case final updater?) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Check for updates'),
+                  subtitle: const Text(
+                    'Looks for new versions on GitHub and tells you. Nothing '
+                    'is downloaded until you say so.',
+                  ),
+                  value: app.checkUpdates,
+                  onChanged: (on) => setState(() => app.setCheckUpdates(on)),
+                ),
+                UpdateStatus(updater),
+              ],
             ],
           ),
         ),

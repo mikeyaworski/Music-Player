@@ -15,6 +15,7 @@ import 'queue_page.dart';
 import 'settings.dart';
 import 'song_list.dart';
 import 'theme.dart';
+import 'update.dart';
 import 'welcome.dart';
 
 enum _Tab { songs, playlists, queue, later }
@@ -500,6 +501,8 @@ class _HomeState extends State<Home> {
                   onPressed: () => _create(context),
                   icon: const Icon(Icons.add_rounded),
                 ),
+              if (app.updater case final updater?)
+                UpdateButton(updater, narrow: narrow),
               if (platform.isDesktopWindows) _importButton(context, app),
               _libraryMenu(context, app),
             ],

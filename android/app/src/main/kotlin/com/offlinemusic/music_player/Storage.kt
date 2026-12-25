@@ -14,6 +14,7 @@ import android.os.storage.StorageManager
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /** Storage permission and locations for the Dart side. */
 @SuppressLint("StaticFieldLeak") // Cleared in MainActivity.onDestroy.
@@ -40,6 +41,7 @@ object Storage {
                     }
                     result.success(opened)
                 }
+                "install" -> Installer.install(context, File(call.arguments as String), result)
                 "saveFile" -> {
                     val bytes = call.argument<ByteArray>("bytes")!!
                     val ask = Intent(Intent.ACTION_CREATE_DOCUMENT)

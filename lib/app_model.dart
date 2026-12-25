@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/backup.dart';
@@ -14,6 +14,7 @@ import 'core/loudness.dart';
 import 'core/playlists.dart';
 import 'core/song.dart';
 import 'core/tags.dart';
+import 'core/updater.dart';
 import 'platform.dart' as platform;
 import 'player.dart';
 import 'ui/theme.dart';
@@ -28,6 +29,9 @@ class AppModel {
   final Loudness loudness;
   final importer = YoutubeImport();
   final later = LaterList();
+
+  /// Null where the app doesn't update itself.
+  Updater? updater;
   final File _settings;
 
   final ValueNotifier<SortBy> sort = ValueNotifier(SortBy.title);
@@ -66,6 +70,7 @@ class AppModel {
       dir,
     );
     await app._restore();
+    app.updater = platform.createUpdater(dir)?..setAutomatic(app.checkUpdates);
     return app;
   }
 
@@ -80,6 +85,7 @@ class AppModel {
       accent.value = Accent.values.byName(j['accent'] as String);
       loudness.enabled = j['normalize'] as bool;
       loudness.skipSilence = j['skipSilence'] as bool? ?? true;
+      checkUpdates = j['checkUpdates'] as bool? ?? true;
       _ownMediaKeys = j['ownMediaKeys'] as bool;
     } catch (_) {
       // First start, or damaged settings: use the defaults.
@@ -104,6 +110,7 @@ class AppModel {
       'normalize': loudness.enabled,
       'skipSilence': loudness.skipSilence,
       'ownMediaKeys': _ownMediaKeys,
+      'checkUpdates': checkUpdates,
     }),
   );
 
@@ -149,6 +156,23 @@ class AppModel {
   void setSort(SortBy by) {
     sort.value = by;
     _save();
+  }
+
+  bool checkUpdates = true;
+  void setCheckUpdates(bool on) {
+    checkUpdates = on;
+    updater?.setAutomatic(on);
+    _save();
+  }
+
+  /// Installs the newer version, or restarts into it once that is done.
+  /// Returns what went wrong, if anything.
+  Future<String?> continueUpdate() async {
+    player.save();
+    if (updater!.stage != UpdateStage.installed) return updater!.update();
+    return await platform.restart()
+        ? null
+        : 'Close the player and open it again.';
   }
 
   void setAccent(Accent a) {

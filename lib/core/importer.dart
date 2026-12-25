@@ -207,8 +207,7 @@ class VideoTags {
 }
 
 /// Downloads a YouTube video or playlist, except what the library already has,
-/// with the yt-dlp and ffmpeg installed on this computer. This app itself
-/// never connects to the internet.
+/// with the yt-dlp and ffmpeg installed on this computer.
 class YoutubeImport extends ChangeNotifier {
   bool running = false, _cancelled = false;
   String status = '';

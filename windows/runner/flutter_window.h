@@ -35,6 +35,8 @@ class FlutterWindow : public Win32Window {
 
   // Folder picker, media keys and now-playing info for the Dart side.
   void SetUpChannel();
+  // Starts [program], a newer version of this one, and closes the window.
+  bool Restart(const std::wstring& program);
   void SendButton(const char* name);
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   std::unique_ptr<MediaControls> media_controls_;

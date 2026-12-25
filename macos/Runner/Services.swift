@@ -59,6 +59,11 @@ final class Services {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
           }
           result(exists)
+        case "install":
+          SelfUpdate.install(path) { problem in
+            result(problem.map { FlutterError(code: "install", message: $0, details: nil) } ?? true)
+          }
+        case "restart": SelfUpdate.restart { result($0) }
         default: result(FlutterMethodNotImplemented)
         }
       }

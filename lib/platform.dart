@@ -1,12 +1,15 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'core/files.dart';
+import 'core/updater.dart';
 import 'engine/audio_engine.dart';
 import 'engine/mpv_engine.dart';
 import 'engine/mpv_loudness.dart';
 import 'engine/native_engine.dart';
+import 'version.dart';
 
 final _system = MethodChannel(
   'music_player/${Platform.isMacOS ? 'macos' : Platform.operatingSystem}',
@@ -58,7 +61,51 @@ Future<bool> showInFolder(String file) async =>
 Future<bool> openFolder(String folder) async =>
     await _system.invokeMethod<bool>('openFolder', _native(folder)) ?? false;
 
-/// Opens a YouTube search in the browser; this app itself stays offline.
+/// Null while the app is being developed.
+Updater? createUpdater(String dataDir) {
+  if (!kReleaseMode) return null;
+  if (Platform.isWindows) {
+    final app = File(Platform.resolvedExecutable).parent.path;
+    removeLeftovers(app);
+    return Updater(
+      version: appVersion,
+      asset: 'music-player.zip',
+      dataDir: dataDir,
+      install: (zip) async {
+        await installZip(zip, app);
+        return true;
+      },
+    )..cleanUp();
+  }
+  return Updater(
+    version: appVersion,
+    asset: Platform.isAndroid ? 'music-player.apk' : 'music-player.dmg',
+    dataDir: dataDir,
+    install: _installNatively,
+  )..cleanUp();
+}
+
+/// Android asks the user, and ends the app if they agree. macOS only puts the
+/// newer version in place.
+Future<bool> _installNatively(File file) async {
+  try {
+    return await _system.invokeMethod<bool>('install', file.path) ?? false;
+  } on PlatformException catch (e) {
+    throw UpdateException(e.message ?? 'The update couldn\'t be installed.');
+  }
+}
+
+/// Starts the newer version that is now in place, and ends this one.
+Future<bool> restart() async {
+  final app = File(Platform.resolvedExecutable).parent.path;
+  return await _system.invokeMethod<bool>(
+        'restart',
+        _native(joinPath(app, 'music_player.exe')),
+      ) ??
+      false;
+}
+
+/// Opens a YouTube search in the browser.
 Future<bool> searchYoutube(String text) async =>
     await _system.invokeMethod<bool>('openLink', '${youtubeSearch(text)}') ??
     false;
