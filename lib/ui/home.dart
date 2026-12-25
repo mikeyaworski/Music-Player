@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../core/playlists.dart';
+import '../core/shortcuts.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
 import 'backup.dart';
@@ -39,6 +40,9 @@ class _HomeState extends State<Home> {
   int? _dropAt; // The playlist that a dragged one would land in front of.
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
+  final _list = SongListKeys();
+  final _scroll = ScrollController(); // Of the pages without a song list.
+  late final AppModel _keysFrom;
 
   // Sorting a big library on every rebuild would be wasteful.
   List<Song>? _sortedFrom;
@@ -46,10 +50,86 @@ class _HomeState extends State<Home> {
   List<Song> _sorted = const [];
 
   @override
+  void initState() {
+    super.initState();
+    _keysFrom = AppScope.of(context)..screenKeys = _onKey;
+  }
+
+  @override
   void dispose() {
+    if (_keysFrom.screenKeys == _onKey) _keysFrom.screenKeys = noScreenKeys;
     _search.dispose();
     _searchFocus.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  bool get _hasSearch =>
+      _tab == _Tab.songs || _tab == _Tab.playlists && _playlist != null;
+
+  bool _onKey(
+    Chord key,
+    ShortcutAction? action, {
+    required bool typing,
+    required bool repeat,
+  }) {
+    // Dialogs and menus have their own keys.
+    if (!mounted || !_route!.isCurrent || _renaming != null) return false;
+    if (action == ShortcutAction.search) {
+      if (_hasSearch) {
+        _searchFocus.requestFocus();
+      } else {
+        _go(_Tab.songs); // The search field comes with it.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _searchFocus.requestFocus();
+        });
+      }
+      return true;
+    }
+    if (typing) {
+      // These do nothing useful in a single line, so they are for the list.
+      final lists = {
+        LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown, //
+        LogicalKeyboardKey.pageUp, LogicalKeyboardKey.pageDown,
+      };
+      if (!key.plain || !lists.contains(key.key)) return false;
+    }
+    if (_hasSearch) {
+      return _list.onKey?.call(key, action, repeat: repeat) ?? false;
+    }
+    return key.plain && _scrollBy(key.key);
+  }
+
+  bool _scrollBy(LogicalKeyboardKey key) {
+    if (!_scroll.hasClients) return false;
+    final p = _scroll.position, page = p.viewportDimension * 0.9;
+    final double to;
+    switch (key) {
+      case LogicalKeyboardKey.arrowUp:
+        to = p.pixels - 56;
+      case LogicalKeyboardKey.arrowDown:
+        to = p.pixels + 56;
+      case LogicalKeyboardKey.pageUp:
+        to = p.pixels - page;
+      case LogicalKeyboardKey.pageDown:
+        to = p.pixels + page;
+      case LogicalKeyboardKey.home:
+        to = 0;
+      case LogicalKeyboardKey.end:
+        to = p.maxScrollExtent;
+      default:
+        return false;
+    }
+    p.jumpTo(to.clamp(0, p.maxScrollExtent));
+    return true;
+  }
+
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
   }
 
   void _go(_Tab tab, [String? playlist]) => setState(() {
@@ -67,21 +147,13 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            _searchFocus.requestFocus,
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-            _searchFocus.requestFocus,
-      },
-      child: Focus(
-        autofocus: true,
-        child: ListenableBuilder(
-          listenable: Listenable.merge([app.library, app.playlists, app.sort]),
-          builder: (context, _) => LayoutBuilder(
-            builder: (context, size) =>
-                size.maxWidth >= 760 ? _wide(context) : _narrow(context),
-          ),
+    return Focus(
+      autofocus: true,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([app.library, app.playlists, app.sort]),
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, size) =>
+              size.maxWidth >= 760 ? _wide(context) : _narrow(context),
         ),
       ),
     );
@@ -736,9 +808,9 @@ class _HomeState extends State<Home> {
     final app = AppScope.of(context);
     switch (_tab) {
       case _Tab.queue:
-        return const QueuePage();
+        return QueuePage(_scroll);
       case _Tab.later:
-        return const LaterPage();
+        return LaterPage(_scroll);
       case _Tab.songs:
         final songs = _filtered(app);
         List<SongRow> rows(List<Song> songs) => [
@@ -747,6 +819,7 @@ class _HomeState extends State<Home> {
         final shown = rows(songs);
         return SongList(
           key: const ValueKey('songs'),
+          keys: _list,
           onSearch: _show,
           rows: shown,
           all: identical(songs, _sorted) ? shown : rows(_sorted),
@@ -791,6 +864,7 @@ class _HomeState extends State<Home> {
         }
         return SongList(
           key: ValueKey('playlist ${playlist.name}'),
+          keys: _list,
           onSearch: _show,
           rows: rows,
           all: all,

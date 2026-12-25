@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../core/playlists.dart';
+import '../core/shortcuts.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
 import 'dialogs.dart';
@@ -44,7 +45,15 @@ class SongDrag {
   SongDrag(this.songs, this.playlist, this.indexes);
 }
 
+/// Gives keys to the list that is shown.
+class SongListKeys {
+  /// Returns false if the list has no use for the key.
+  bool Function(Chord key, ShortcutAction? action, {required bool repeat})?
+  onKey;
+}
+
 class SongList extends StatefulWidget {
+  final SongListKeys keys;
   final List<SongRow> rows;
 
   /// Also those that the search leaves out. They can still be selected.
@@ -59,6 +68,7 @@ class SongList extends StatefulWidget {
   final void Function(String query) onSearch;
   const SongList({
     super.key,
+    required this.keys,
     required this.rows,
     required this.all,
     required this.onSearch,
@@ -80,6 +90,12 @@ class _SongListState extends State<SongList> {
   /// The key of the row that a Shift-click selects from.
   String? _anchor;
 
+  /// The key of the row that the arrow keys move from.
+  String? _cursor;
+
+  /// Whether the rows have yet to catch up with a move.
+  bool _moving = false;
+
   /// The row that a dragged song would land in front of.
   int? _dropAt;
   final _listKey = GlobalKey();
@@ -90,6 +106,12 @@ class _SongListState extends State<SongList> {
   /// On a phone, selecting is a mode of its own: taps tick songs until none
   /// are left or it is closed.
   bool get _picking => !_mouse && _selected.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.keys.onKey = _onKey;
+  }
 
   @override
   void didUpdateWidget(SongList old) {
@@ -117,6 +139,8 @@ class _SongListState extends State<SongList> {
 
   @override
   void dispose() {
+    // The next list may be there already.
+    if (widget.keys.onKey == _onKey) widget.keys.onKey = null;
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -125,12 +149,12 @@ class _SongListState extends State<SongList> {
   void _toggle(int i) => _change(() {
     final key = widget.rows[i].key;
     if (!_selected.remove(key)) _selected.add(key);
-    _anchor = key;
+    _anchor = _cursor = key;
   });
 
   void _forget() {
     _selected.clear();
-    _anchor = null;
+    _anchor = _cursor = null;
     _chosenCache = null;
   }
 
@@ -153,16 +177,9 @@ class _SongListState extends State<SongList> {
     final keys = HardwareKeyboard.instance;
     final add = keys.isControlPressed || keys.isMetaPressed;
     // Not found if the search hides it.
-    final from = keys.isShiftPressed
-        ? widget.rows.indexWhere((r) => r.key == _anchor)
-        : -1;
+    final from = keys.isShiftPressed ? _find(_anchor) : -1;
     if (from >= 0) {
-      _change(() {
-        if (!add) _selected.clear();
-        for (var k = min(from, i); k <= max(from, i); k++) {
-          _selected.add(widget.rows[k].key);
-        }
-      });
+      _selectRange(from, i, add: add);
     } else if (add) {
       _toggle(i);
     } else {
@@ -170,12 +187,178 @@ class _SongListState extends State<SongList> {
     }
   }
 
+  int _find(String? key) =>
+      key == null ? -1 : widget.rows.indexWhere((r) => r.key == key);
+
+  void _selectRange(int from, int to, {bool add = false}) => _change(() {
+    if (!add) _selected.clear();
+    for (var k = min(from, to); k <= max(from, to); k++) {
+      _selected.add(widget.rows[k].key);
+    }
+    _cursor = widget.rows[to].key;
+  });
+
   void _selectOnly(int i) => _change(() {
-    _anchor = widget.rows[i].key;
+    _anchor = _cursor = widget.rows[i].key;
     _selected
       ..clear()
       ..add(_anchor!);
   });
+
+  bool _onKey(Chord key, ShortcutAction? action, {required bool repeat}) {
+    if (!_mouse) return false;
+    if (action != null) return _run(action, repeat: repeat);
+    if (key.alt) return false;
+    if (key.ctrl) {
+      if (key.shift || key.key != LogicalKeyboardKey.keyA) return false;
+      _selectAll();
+      return true;
+    }
+    if (key.key == LogicalKeyboardKey.escape) {
+      if (_selected.isEmpty) return false;
+      _clear();
+      return true;
+    }
+    if (key.key == LogicalKeyboardKey.enter && key.plain) {
+      final i = _find(_cursor);
+      if (repeat || i < 0 || widget.rows[i].song == null || _onButton) {
+        return false;
+      }
+      _play(i);
+      return true;
+    }
+    return Chord.navigation.contains(key.key) &&
+        _navigate(key.key, extend: key.shift);
+  }
+
+  /// Enter presses a button that was reached with Tab.
+  bool get _onButton =>
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<InkWell>() !=
+      null;
+
+  /// Moves through the list like a file manager does.
+  bool _navigate(LogicalKeyboardKey key, {required bool extend}) {
+    final last = widget.rows.length - 1;
+    if (last < 0 || !_scroll.hasClients) return false;
+    final page = max(1, _scroll.position.viewportDimension ~/ _extent - 1);
+    // Starts at the top of what is visible.
+    var from = _find(_cursor);
+    final fresh = from < 0;
+    if (fresh) from = (_scroll.offset / _extent).ceil().clamp(0, last);
+    final to = switch (key) {
+      LogicalKeyboardKey.home => 0,
+      LogicalKeyboardKey.end => last,
+      LogicalKeyboardKey.pageUp => from - page,
+      LogicalKeyboardKey.pageDown => from + page,
+      _ when fresh => from,
+      LogicalKeyboardKey.arrowUp => from - 1,
+      _ => from + 1,
+    }.clamp(0, last);
+    _focus.requestFocus();
+    if (extend) {
+      final anchor = _find(_anchor);
+      if (anchor < 0) _anchor = widget.rows[from].key;
+      _selectRange(anchor < 0 ? from : anchor, to);
+    } else {
+      _selectOnly(to);
+    }
+    _reveal(to);
+    return true;
+  }
+
+  void _reveal(int i) {
+    if (i < 0 || !_scroll.hasClients) return;
+    final p = _scroll.position, top = i * _extent;
+    if (top < p.pixels) {
+      p.jumpTo(top);
+    } else if (top + _extent > p.pixels + p.viewportDimension) {
+      p.jumpTo(top + _extent - p.viewportDimension);
+    }
+  }
+
+  /// Does what a shortcut says with the selected songs.
+  bool _run(ShortcutAction action, {required bool repeat}) {
+    if (!action.songs) return false;
+    final app = AppScope.of(context), rows = _chosen, songs = _songs(rows);
+    if (rows.isEmpty) {
+      if (!repeat) app.say('Select a song first');
+      return true;
+    }
+    switch (action) {
+      case ShortcutAction.moveUp ||
+          ShortcutAction.moveDown ||
+          ShortcutAction.moveToTop ||
+          ShortcutAction.moveToBottom:
+        if (widget.reorderable) {
+          _moveBy(action, rows);
+        } else if (!repeat) {
+          app.say(
+            widget.playlist == null
+                ? 'Only songs in a playlist can be moved'
+                : 'Clear the search to move songs',
+          );
+        }
+      case ShortcutAction.remove:
+        if (widget.playlist == null) {
+          app.say('Only songs in a playlist can be removed');
+          break;
+        }
+        // So that the arrow keys go on from here.
+        final after = _find(rows.last.key) + 1;
+        final next = after > 0 && after < widget.rows.length
+            ? widget.rows[after].key
+            : null;
+        _remove(rows);
+        _cursor = next;
+      case _ when songs.isEmpty:
+        app.say('Not on this device');
+      case ShortcutAction.playNext:
+        app.player.playNext(songs);
+      case ShortcutAction.addToQueue:
+        _queue(rows);
+      case ShortcutAction.addToPlaylist:
+        _addTo(rows);
+      case ShortcutAction.like:
+        final liked = songs.every(app.playlists.isLiked);
+        app.tryEdit(() => app.playlists.setLiked(songs, !liked));
+      case _ when songs.length > 1:
+        app.say('Select a single song for that');
+      case ShortcutAction.edit:
+        editSong(context, songs.single);
+      case ShortcutAction.showInFolder:
+        if (platform.canShowFolders) app.showInFolder(songs.single);
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  void _moveBy(ShortcutAction action, List<SongRow> rows) {
+    // Keys can come in faster than the screen is drawn.
+    if (_moving) return;
+    final app = AppScope.of(context), playlist = widget.playlist!;
+    final indexes = {for (final r in rows) r.index};
+    final up =
+        action == ShortcutAction.moveUp || action == ShortcutAction.moveToTop;
+    app.tryEdit(() {
+      if (action == ShortcutAction.moveToTop) {
+        app.playlists.moveBefore(playlist, indexes, 0);
+      } else if (action == ShortcutAction.moveToBottom) {
+        app.playlists.moveBefore(playlist, indexes, playlist.entries.length);
+      } else {
+        app.playlists.step(playlist, indexes, up: up);
+      }
+    });
+    _moving = true;
+    WidgetsBinding.instance
+      ..scheduleFrame()
+      ..addPostFrameCallback((_) {
+        _moving = false;
+        if (!mounted || _chosen.isEmpty) return;
+        _reveal(_find((up ? _chosen.first : _chosen.last).key));
+      });
+  }
 
   void _play(int i) {
     final songs = [
@@ -248,16 +431,7 @@ class _SongListState extends State<SongList> {
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _clear();
       },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): _clear,
-          const SingleActivator(LogicalKeyboardKey.keyA, control: true):
-              _selectAll,
-          const SingleActivator(LogicalKeyboardKey.keyA, meta: true):
-              _selectAll,
-        },
-        child: Focus(focusNode: _focus, child: _list(context, app)),
-      ),
+      child: Focus(focusNode: _focus, child: _list(context, app)),
     );
   }
 

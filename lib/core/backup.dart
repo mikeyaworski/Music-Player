@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'later.dart';
 import 'playlists.dart';
 import 'song.dart';
+import 'synced_file.dart';
 import 'zip.dart';
 
 /// Playlists, settings and loudness measurements in one ZIP. The playlists in

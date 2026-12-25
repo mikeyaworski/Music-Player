@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -12,6 +13,7 @@ import 'core/later.dart';
 import 'core/library.dart';
 import 'core/loudness.dart';
 import 'core/playlists.dart';
+import 'core/shortcuts.dart';
 import 'core/song.dart';
 import 'core/tags.dart';
 import 'core/updater.dart';
@@ -21,6 +23,13 @@ import 'ui/theme.dart';
 
 enum SortBy { title, artist, album, newest }
 
+bool noScreenKeys(
+  Chord _,
+  ShortcutAction? _, {
+  required bool typing,
+  required bool repeat,
+}) => false;
+
 /// Everything the screens share.
 class AppModel {
   final Library library;
@@ -29,6 +38,17 @@ class AppModel {
   final Loudness loudness;
   final importer = YoutubeImport();
   final later = LaterList();
+  final shortcuts = KeyShortcuts();
+
+  /// Gives a key to the screen that is open, which returns false if it has no
+  /// use for it. [action] is what the key is a shortcut for, if anything.
+  bool Function(
+    Chord key,
+    ShortcutAction? action, {
+    required bool typing,
+    required bool repeat,
+  })
+  screenKeys = noScreenKeys;
 
   /// Null where the app doesn't update itself.
   Updater? updater;
@@ -47,6 +67,7 @@ class AppModel {
     String dataDir,
   ) : _settings = File(joinPath(dataDir, 'settings.json')) {
     player.onMessage = say;
+    playlists.onSaveFailed = _saveFailed;
     player.addListener(_updateMediaKeys);
   }
 
@@ -95,6 +116,7 @@ class AppModel {
       library.open(root);
       playlists.open(root);
       later.open(root);
+      shortcuts.open(root);
       player.restore();
       refresh(quiet: true);
     }
@@ -125,6 +147,7 @@ class AppModel {
         'normalize': loudness.enabled,
         'skipSilence': loudness.skipSilence,
         'ownMediaKeys': _ownMediaKeys,
+        'shortcuts': shortcuts.changes,
       },
       later: later.songs,
       loudness: loudness.measured,
@@ -137,6 +160,9 @@ class AppModel {
     final ok = tryEdit(() {
       playlists.restore(b.playlists, replace: replace);
       later.add(b.later);
+      if (b.settings['shortcuts'] case final Map<String, dynamic> keys) {
+        shortcuts.restore({for (final e in keys.entries) e.key: '${e.value}'});
+      }
     });
     if (!ok) return;
     final s = b.settings;
@@ -173,6 +199,7 @@ class AppModel {
   /// Returns what went wrong, if anything.
   Future<String?> continueUpdate() async {
     player.save();
+    playlists.flush();
     if (updater!.stage != UpdateStage.installed) return updater!.update();
     return await platform.restart()
         ? null
@@ -299,6 +326,44 @@ class AppModel {
     }
   }
 
+  /// Does what a shortcut for the player says. False if it is for something
+  /// else.
+  bool control(ShortcutAction action) {
+    switch (action) {
+      case ShortcutAction.playPause:
+        player.toggle();
+      case ShortcutAction.next:
+        player.next();
+      case ShortcutAction.previous:
+        player.previous();
+      case ShortcutAction.forward:
+        player.seekBy(5000);
+      case ShortcutAction.back:
+        player.seekBy(-5000);
+      case ShortcutAction.volumeUp:
+        _stepVolume(5);
+      case ShortcutAction.volumeDown:
+        _stepVolume(-5);
+      case ShortcutAction.mute:
+        toggleMute();
+      case ShortcutAction.shuffle:
+        player.setShuffle(!player.queue.shuffle);
+      case ShortcutAction.repeat:
+        player.cycleRepeat();
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  Timer? _saveVolume;
+  void _stepVolume(double by) {
+    setVolume((volume.value + by).clamp(0, 100));
+    // The key may be held down.
+    _saveVolume?.cancel();
+    _saveVolume = Timer(const Duration(milliseconds: 500), _save);
+  }
+
   double _beforeMute = 100;
   void toggleMute() {
     if (volume.value > 0) {
@@ -319,6 +384,7 @@ class AppModel {
     library.open(folder);
     playlists.open(folder);
     later.open(folder);
+    shortcuts.open(folder);
     player.libraryChanged();
     _save();
     refresh();
@@ -332,6 +398,7 @@ class AppModel {
       loudness.poke();
       playlists.reload();
       later.reload();
+      shortcuts.reload();
       final changes = [
         if (r.added > 0) '${r.added} added',
         if (r.updated > 0) '${r.updated} updated',
@@ -356,10 +423,13 @@ class AppModel {
       return true;
     } on FileSystemException catch (e) {
       playlists.reload();
-      say('Couldn\'t save the playlist: ${e.osError?.message ?? e.message}');
+      _saveFailed(e);
       return false;
     }
   }
+
+  void _saveFailed(FileSystemException e) =>
+      say('Couldn\'t save the change: ${e.osError?.message ?? e.message}');
 
   void addToPlaylist(Playlist p, List<Song> songs) {
     var added = 0;

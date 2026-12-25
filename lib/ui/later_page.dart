@@ -7,7 +7,8 @@ import '../platform.dart' as platform;
 
 /// Songs to download some other time. Each one links to a YouTube search.
 class LaterPage extends StatefulWidget {
-  const LaterPage({super.key});
+  final ScrollController scroll;
+  const LaterPage(this.scroll, {super.key});
   @override
   State<LaterPage> createState() => _LaterPageState();
 }
@@ -138,6 +139,7 @@ class _LaterPageState extends State<LaterPage> {
                   : Material(
                       type: MaterialType.transparency,
                       child: ListView.builder(
+                        controller: widget.scroll,
                         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
                         itemCount: songs.length,
                         itemBuilder: (_, i) => ListTile(

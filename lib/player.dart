@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -115,6 +116,9 @@ class PlayerController extends ChangeNotifier {
     engine.seek(ms);
     _saveSoon();
   }
+
+  void seekBy(int ms) =>
+      seek((position.value + ms).clamp(0, max(0, durationMs)));
 
   void setShuffle(bool on) => _changed(() => queue.setShuffle(on));
   void cycleRepeat() => _changed(

@@ -599,6 +599,167 @@ void main() {
     await finish(t);
   });
 
+  Future<void> press(
+    WidgetTester t,
+    LogicalKeyboardKey key, {
+    bool ctrl = false,
+    bool shift = false,
+    int repeats = 0,
+  }) async {
+    if (ctrl) await t.sendKeyDownEvent(LogicalKeyboardKey.control);
+    if (shift) await t.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await t.sendKeyDownEvent(key);
+    for (var i = 0; i < repeats; i++) {
+      await t.pump(const Duration(milliseconds: 30));
+      await t.sendKeyRepeatEvent(key);
+    }
+    await t.sendKeyUpEvent(key);
+    if (shift) await t.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    if (ctrl) await t.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await t.pump();
+    await t.pump();
+  }
+
+  testWidgets('moves through songs with the keyboard', (t) async {
+    await start(t);
+    // Sorted by title: Café del Mar, Four, Three, Two. Nothing clicked yet.
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(selected(t), {'Café del Mar'});
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(selected(t), {'Four'});
+    await press(t, LogicalKeyboardKey.end, shift: true);
+    expect(selected(t), {'Four', 'Three', 'Two'});
+    await press(t, LogicalKeyboardKey.arrowUp, shift: true);
+    expect(selected(t), {'Four', 'Three'});
+    await press(t, LogicalKeyboardKey.home);
+    expect(selected(t), {'Café del Mar'});
+    await press(t, LogicalKeyboardKey.enter);
+    expect(app.player.current!.title, 'Café del Mar');
+
+    // From the search into what it found.
+    await press(t, LogicalKeyboardKey.keyF, ctrl: true);
+    t.testTextInput.enterText('two');
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.end); // For the text.
+    await press(t, LogicalKeyboardKey.enter);
+    expect(selected(t), isEmpty);
+    expect(app.player.current!.title, 'Café del Mar');
+    await press(t, LogicalKeyboardKey.keyF, ctrl: true);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(selected(t), {'Two'});
+    await press(t, LogicalKeyboardKey.enter);
+    expect(app.player.current!.path, 'Two.mp3');
+    await finish(t);
+  });
+
+  testWidgets('scrolls long lists with the keyboard', (t) async {
+    await start(t);
+    File('${dir.path}/Playlists/Long.m3u8').writeAsStringSync(
+      [for (var i = 0; i < 100; i++) '#EXTINF:1,Song $i\n../$i.mp3\n'].join(),
+    );
+    app.playlists.reload();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Long'));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.pageDown);
+    await press(t, LogicalKeyboardKey.pageDown);
+    expect(find.text('Song 0'), findsNothing);
+    await press(t, LogicalKeyboardKey.end);
+    expect(find.text('Song 99').hitTestable(), findsOneWidget);
+    await press(t, LogicalKeyboardKey.pageUp);
+    await press(t, LogicalKeyboardKey.pageUp);
+    expect(find.text('Song 99'), findsNothing);
+    await press(t, LogicalKeyboardKey.home);
+    expect(find.text('Song 0').hitTestable(), findsOneWidget);
+
+    // A held key takes the song along, and the list with it.
+    await press(t, LogicalKeyboardKey.arrowDown, ctrl: true, repeats: 30);
+    expect(find.text('Song 0').hitTestable(), findsOneWidget);
+    expect(find.text('Song 1'), findsNothing);
+    final list = app.playlists.named('Long')!.entries;
+    expect(list.indexWhere((e) => e.path == '0.mp3'), 31);
+    await finish(t);
+    expect(entries('Long').indexOf('0.mp3'), 31);
+  });
+
+  testWidgets('shortcuts act on the selected songs', (t) async {
+    await start(t);
+    await press(t, LogicalKeyboardKey.keyL, ctrl: true);
+    expect(find.text('Select a song first'), findsOneWidget);
+    await t.tap(find.text('Morning'));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.end); // Two, Three, Four.
+    await press(t, LogicalKeyboardKey.arrowUp, ctrl: true);
+    await press(t, LogicalKeyboardKey.home, ctrl: true);
+    expect(entries('Morning'), ['Four.mp3', 'Two.mp3', 'Three.mp3']);
+    expect(selected(t), {'Four'});
+    await press(t, LogicalKeyboardKey.keyL, ctrl: true);
+    expect(entries('Liked'), ['Four.mp3']);
+    await press(t, LogicalKeyboardKey.enter, shift: true);
+    expect(app.player.queue.queued, ['Four.mp3']);
+    await press(t, LogicalKeyboardKey.delete);
+    expect(entries('Morning'), ['Two.mp3', 'Three.mp3']);
+    await press(t, LogicalKeyboardKey.arrowDown); // Goes on from there.
+    expect(selected(t), {'Three'});
+    await press(t, LogicalKeyboardKey.f2);
+    await t.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await press(t, LogicalKeyboardKey.delete); // Not for the list now.
+    expect(entries('Morning'), ['Two.mp3', 'Three.mp3']);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+
+    final volume = app.volume.value;
+    await press(
+      t,
+      LogicalKeyboardKey.arrowDown,
+      ctrl: true,
+      shift: true,
+      repeats: 3,
+    );
+    expect(app.volume.value, volume - 20);
+    await finish(t);
+  });
+
+  testWidgets('shortcuts can be changed', (t) async {
+    await start(t);
+    app.shortcuts.open(dir.path);
+    await t.tap(find.byTooltip('Library and settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Settings…'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Keyboard shortcuts'));
+    await t.tap(find.text('Keyboard shortcuts'));
+    await t.pumpAndSettle();
+    await shot(t, 'shortcuts');
+    await t.tap(find.text('Ctrl+M'));
+    await t.pumpAndSettle();
+    expect(find.text('Press keys…'), findsOneWidget);
+    await press(t, LogicalKeyboardKey.home);
+    expect(find.textContaining('always does the same'), findsOneWidget);
+    await press(t, LogicalKeyboardKey.keyR, ctrl: true);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Ctrl+R was "Repeat"'), findsOneWidget);
+    await shot(t, 'shortcuts_changed');
+    await t.tap(find.text('Ctrl+S'));
+    await t.pumpAndSettle();
+    await press(t, LogicalKeyboardKey.escape); // Only stops the change.
+    await t.pumpAndSettle();
+    expect(find.text('Ctrl+S'), findsOneWidget);
+    await t.tap(find.text('Done').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    expect(
+      File('${dir.path}/Config/shortcuts.txt').readAsLinesSync(),
+      unorderedEquals(['mute = Ctrl+R', 'repeat =']),
+    );
+    await press(t, LogicalKeyboardKey.keyR, ctrl: true);
+    expect(app.volume.value, 0);
+    await finish(t);
+    app.shortcuts.dispose();
+  });
+
   testWidgets('dragging a playlist moves it', (t) async {
     await start(t);
     final to = t.getCenter(find.text('Road trip')) + const Offset(0, 25);

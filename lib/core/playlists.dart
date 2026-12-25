@@ -176,6 +176,7 @@ class PlaylistStore extends ChangeNotifier {
   }
 
   void open(String root) {
+    flush();
     _root = root;
     _dir = Directory(joinPath(root, playlistFolder));
     _watch?.cancel();
@@ -202,6 +203,7 @@ class PlaylistStore extends ChangeNotifier {
   void reload() {
     final dir = _dir;
     if (dir == null) return;
+    if (_moves.isNotEmpty) return flush(); // Which reloads.
     final lists = <Playlist>[], clashes = <PlaylistConflict>[];
     if (dir.existsSync()) {
       final List<FileSystemEntity> found;
@@ -309,6 +311,7 @@ class PlaylistStore extends ChangeNotifier {
   }
 
   void rename(Playlist p, String name) {
+    flush();
     final ext = p.file.path.split('.').last;
     p.file.renameSync(joinPath(_dir!.path, '$name.$ext'));
     if (_order.contains(p.name)) {
@@ -318,6 +321,7 @@ class PlaylistStore extends ChangeNotifier {
   }
 
   void delete(Playlist p) {
+    flush();
     p.file.deleteSync();
     reload();
   }
@@ -325,6 +329,7 @@ class PlaylistStore extends ChangeNotifier {
   /// Applies [change] to what is on disk now, not to what was last shown, so
   /// an edit that just arrived from another device isn't overwritten.
   void _edit(Playlist p, void Function(List<PlaylistEntry>) change) {
+    flush();
     final entries = p.file.existsSync() ? _read(p.file) : [...p.entries];
     final before = formatM3u(entries);
     change(entries);
@@ -403,6 +408,65 @@ class PlaylistStore extends ChangeNotifier {
     });
   }
 
+  // Steps that are shown already but not yet in the file, and the playlist.
+  final List<void Function(List<PlaylistEntry>)> _moves = [];
+  Playlist? _moved;
+  Timer? _movesTimer;
+
+  /// Called if the steps couldn't be saved, as that happens later.
+  void Function(FileSystemException e) onSaveFailed = (_) {};
+
+  /// Moves entries one place up or down, each of them by itself. Holding down
+  /// a key does this many times a second, so the file is only written, and
+  /// synced, once it stops.
+  void step(Playlist p, Set<int> indexes, {required bool up}) {
+    if (_moved != null && _moved!.name != p.name) flush();
+    final list = named(p.name);
+    if (list == null) return;
+    final keys = [for (final i in indexes) _key(list.entries, i)];
+    void change(List<PlaylistEntry> list) {
+      final at = {for (final k in keys) _locate(list, k)}..remove(-1);
+      final by = up ? -1 : 1, n = list.length;
+      for (var k = 0; k < n; k++) {
+        final i = up ? k : n - 1 - k, to = i + by;
+        // Those at the edge stay, and so do the ones right behind them.
+        if (!at.contains(i) || to < 0 || to >= n || at.contains(to)) continue;
+        final e = list[i];
+        list[i] = list[to];
+        list[to] = e;
+        at
+          ..remove(i)
+          ..add(to);
+      }
+    }
+
+    change(list.entries);
+    _moves.add(change);
+    _moved = list;
+    _movesTimer?.cancel();
+    _movesTimer = Timer(const Duration(milliseconds: 500), flush);
+    notifyListeners();
+  }
+
+  /// Saves what [step] did.
+  void flush() {
+    final p = _moved, moves = [..._moves];
+    _movesTimer?.cancel();
+    _moves.clear();
+    _moved = null;
+    if (p == null) return;
+    try {
+      _edit(p, (list) {
+        for (final move in moves) {
+          move(list);
+        }
+      });
+    } on FileSystemException catch (e) {
+      reload();
+      onSaveFailed(e);
+    }
+  }
+
   /// Adds the songs a playlist doesn't have yet, creating it if necessary.
   void addMissing(String wantedName, List<Song> songs) {
     var name = wantedName
@@ -442,6 +506,7 @@ class PlaylistStore extends ChangeNotifier {
     Map<String, List<PlaylistEntry>> incoming, {
     required bool replace,
   }) {
+    flush();
     final changed = differing(incoming);
     final here = [for (final p in playlists) p.name];
     final names = <String>[];
@@ -483,6 +548,7 @@ class PlaylistStore extends ChangeNotifier {
   }
 
   void resolveUseOther(PlaylistConflict c) {
+    flush();
     _write(named(c.name)?.file ?? _fileFor(c.name), _read(c.file));
     c.file.deleteSync();
     reload();
@@ -490,6 +556,7 @@ class PlaylistStore extends ChangeNotifier {
 
   /// Keeps the current order and appends songs only the other version has.
   void resolveMerge(PlaylistConflict c) {
+    flush();
     final current = named(c.name);
     if (current == null) return resolveUseOther(c);
     final merged = _read(current.file);
@@ -502,6 +569,7 @@ class PlaylistStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    flush();
     _watch?.cancel();
     _debounce?.cancel();
     super.dispose();

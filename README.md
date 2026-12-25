@@ -23,6 +23,11 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
 - **Download later** is a list of songs to look for some other time. Each one
   opens a YouTube search in the browser. It is kept in
   `Config/download-later.txt` in the music folder, so it syncs too.
+- **Keyboard**: the arrows, Page Up, Page Down, Home and End move through a list,
+  Shift selects along the way, and Enter plays. Shortcuts such as Ctrl+Up, which
+  moves songs up in a playlist for as long as it is held, can be changed under
+  Settings > Keyboard shortcuts. Changes are kept in `Config/shortcuts.txt` in
+  the music folder, so they sync too. On a Mac, Cmd takes the place of Ctrl.
 - **Export and import** in the menu put the playlists, their order, the settings
   and the loudness measurements in a ZIP, and bring them back. Songs, the queue
   and the volume aren't in it. Importing never deletes a playlist; for one that

@@ -5,7 +5,8 @@ import '../core/song.dart';
 import '../platform.dart' as platform;
 
 class QueuePage extends StatelessWidget {
-  const QueuePage({super.key});
+  final ScrollController scroll;
+  const QueuePage(this.scroll, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +21,7 @@ class QueuePage extends StatelessWidget {
           );
         }
         return CustomScrollView(
+          controller: scroll,
           slivers: [
             if (player.current case final song?) ...[
               _header(context, 'Now playing'),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../platform.dart' as platform;
+import 'shortcuts_dialog.dart';
 import 'theme.dart';
 import 'update.dart';
 
@@ -72,6 +73,13 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                   ),
                   value: app.ownMediaKeys,
                   onChanged: (on) => setState(() => app.setOwnMediaKeys(on)),
+                ),
+              if (!platform.isPhone)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Keyboard shortcuts'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showShortcuts(context),
                 ),
               if (app.updater case final updater?) ...[
                 SwitchListTile(

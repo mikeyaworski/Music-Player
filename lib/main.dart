@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_model.dart';
+import 'core/shortcuts.dart';
 import 'ui/home.dart';
 import 'ui/theme.dart';
 import 'ui/welcome.dart';
@@ -47,8 +48,10 @@ class _MusicAppState extends State<MusicApp> with WidgetsBindingObserver {
       // Playlists may have been synced while the app was in the background.
       app.playlists.reload();
       app.later.reload();
+      app.shortcuts.reload();
     } else if (state != AppLifecycleState.inactive) {
       app.player.save();
+      app.playlists.flush();
     }
   }
 
@@ -73,25 +76,27 @@ class _MusicAppState extends State<MusicApp> with WidgetsBindingObserver {
     ),
   );
 
-  /// Space plays or pauses; Ctrl/Cmd + arrows skip. Not while typing.
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    final chord = e is KeyUpEvent ? null : Chord.of(e);
+    if (chord == null || app.library.root == null) {
+      return KeyEventResult.ignored;
+    }
     final focused = FocusManager.instance.primaryFocus?.context;
-    if (e is! KeyDownEvent ||
-        app.library.root == null ||
-        focused?.findAncestorStateOfType<EditableTextState>() != null) {
-      return KeyEventResult.ignored;
+    final typing =
+        focused?.findAncestorStateOfType<EditableTextState>() != null;
+    var action = app.shortcuts.actionFor(chord);
+    // Text fields need their keys, except for getting to the search.
+    if (typing &&
+        (action != ShortcutAction.search || !chord.ctrl && !chord.alt)) {
+      action = null;
     }
-    final keys = HardwareKeyboard.instance;
-    final mod = keys.isControlPressed || keys.isMetaPressed;
-    if (e.logicalKey == LogicalKeyboardKey.space && !mod) {
-      app.player.toggle();
-    } else if (e.logicalKey == LogicalKeyboardKey.arrowRight && mod) {
-      app.player.next();
-    } else if (e.logicalKey == LogicalKeyboardKey.arrowLeft && mod) {
-      app.player.previous();
-    } else {
-      return KeyEventResult.ignored;
+    final repeat = e is KeyRepeatEvent;
+    if (action != null && repeat && !action.repeats) {
+      return KeyEventResult.handled;
     }
-    return KeyEventResult.handled;
+    final handled =
+        action != null && app.control(action) ||
+        app.screenKeys(chord, action, typing: typing, repeat: repeat);
+    return handled ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 }
