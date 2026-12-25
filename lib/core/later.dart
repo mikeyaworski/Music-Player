@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'files.dart';
 import 'playlists.dart' show decodeM3u;
+import 'song.dart';
 
 /// Folder in the music folder for what isn't a song or a playlist but should
 /// still sync between devices.
@@ -124,5 +125,72 @@ class LaterList extends ChangeNotifier {
     _watch?.cancel();
     _debounce?.cancel();
     super.dispose();
+  }
+}
+
+/// Finds songs in the library that somebody typed from memory: the whole title
+/// has to be there, and any other words have to fit the artist or album.
+class SongFinder {
+  final List<
+    ({Song song, Set<String> title, Set<String> artist, Set<String> all})
+  >
+  _songs;
+
+  SongFinder(Iterable<Song> songs)
+    : _songs = [for (final s in songs) _known(s)];
+
+  static ({Song song, Set<String> title, Set<String> artist, Set<String> all})
+  _known(Song s) {
+    var title = s.title, artist = s.artist;
+    final dash = title.indexOf(' - ');
+    if (artist.isEmpty && dash > 0) {
+      artist = title.substring(0, dash);
+      title = title.substring(dash + 3);
+    }
+    // "(feat. X)" and " - 2011 Remaster" aren't what people remember.
+    final short = title
+        .replaceAll(RegExp(r'\(.*?\)|\[.*?\]'), ' ')
+        .replaceAll(
+          RegExp(
+            r'\s-\s.*(remaster|version|edit|mix|live).*$',
+            caseSensitive: false,
+          ),
+          '',
+        );
+    final main = artist.split(RegExp(r',|&|;|/|\s(?:feat|ft|x)\b')).first;
+    return (
+      song: s,
+      title: _words(_words(short).isEmpty ? title : short),
+      artist: _words(main),
+      all: _words('${s.title} ${s.artist} ${s.album}'),
+    );
+  }
+
+  static const _filler = {
+    'a', 'an', 'and', 'the', 'by', 'from', 'feat', 'ft', 'song', 'music', //
+    'official', 'video', 'audio', 'lyric', 'lyrics', 'hd', 'hq',
+  };
+
+  static Set<String> _words(String s) {
+    final all = fold(s)
+        .replaceAll(RegExp("['\u2019]"), '')
+        .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+        .where((w) => w.isNotEmpty)
+        .toSet();
+    final telling = all.difference(_filler);
+    return telling.isEmpty ? all : telling; // There is a song called "Song".
+  }
+
+  Song? find(String typed) {
+    final words = _words(typed);
+    if (words.isEmpty) return null;
+    for (final s in _songs) {
+      if (s.title.isEmpty || !words.containsAll(s.title)) continue;
+      if (s.all.containsAll(words) ||
+          s.artist.isNotEmpty && words.containsAll(s.artist)) {
+        return s.song;
+      }
+    }
+    return null;
   }
 }

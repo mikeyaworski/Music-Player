@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
+import '../core/later.dart';
+import '../core/song.dart';
 import '../platform.dart' as platform;
 import 'theme.dart';
 
@@ -15,6 +17,49 @@ class LaterPage extends StatefulWidget {
 class _LaterPageState extends State<LaterPage> {
   final _text = TextEditingController();
   final _focus = FocusNode();
+
+  // Only made again when the library has changed.
+  List<Song>? _finderFor;
+  SongFinder _finder = SongFinder(const []);
+
+  Song? _downloaded(String song) {
+    final songs = AppScope.of(context).library.songs;
+    if (!identical(songs, _finderFor)) {
+      _finderFor = songs;
+      _finder = SongFinder(songs);
+    }
+    return _finder.find(song);
+  }
+
+  Widget _status(String song) {
+    final have = _downloaded(song);
+    if (have == null) {
+      return const Text(
+        'Search on YouTube',
+        style: TextStyle(color: Grays.faint),
+      );
+    }
+    final name = have.artist.isEmpty
+        ? have.title
+        : '${have.artist} - ${have.title}';
+    return Text.rich(
+      TextSpan(
+        children: [
+          const WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: EdgeInsets.only(right: 6),
+              child: Icon(Icons.check_circle_rounded, size: 16, color: _have),
+            ),
+          ),
+          TextSpan(text: 'Already downloaded: $name'),
+        ],
+      ),
+      style: const TextStyle(color: _have),
+    );
+  }
+
+  static const _have = Color(0xFF5FD38A);
 
   @override
   void dispose() {
@@ -48,7 +93,7 @@ class _LaterPageState extends State<LaterPage> {
     final app = AppScope.of(context);
     final accent = Theme.of(context).colorScheme.primary;
     return ListenableBuilder(
-      listenable: app.later,
+      listenable: Listenable.merge([app.later, app.library]),
       builder: (context, _) {
         final songs = app.later.songs;
         return Column(
@@ -101,10 +146,7 @@ class _LaterPageState extends State<LaterPage> {
                               decorationColor: accent,
                             ),
                           ),
-                          subtitle: const Text(
-                            'Search on YouTube',
-                            style: TextStyle(color: Grays.faint),
-                          ),
+                          subtitle: _status(songs[i]),
                           onTap: () => _search(songs[i]),
                           trailing: IconButton(
                             tooltip: 'Remove',

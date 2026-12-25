@@ -550,7 +550,16 @@ void main() {
     await t.enterText(find.byType(TextField), 'that song from the café');
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pumpAndSettle();
+    expect(find.textContaining('Already downloaded'), findsNothing);
+    app.later.add(['cafe del mar bjork']);
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('Already downloaded: Björk - Café del Mar'),
+      findsOneWidget,
+    );
     await shot(t, 'later');
+    app.later.remove('cafe del mar bjork');
+    await t.pumpAndSettle();
 
     await t.tap(find.text('Simon & Garfunkel #1?'));
     await t.pumpAndSettle();
