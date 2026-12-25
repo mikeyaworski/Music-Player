@@ -230,6 +230,9 @@ class YoutubeImport extends ChangeNotifier {
   bool _progressLine = false;
   int added = 0, alreadyHere = 0;
 
+  /// Every video of the last import, in order, also those already here.
+  List<String> ids = const [];
+
   /// How many entries of the playlist are a video it already had.
   int repeats = 0;
   Process? _process;
@@ -271,6 +274,7 @@ class YoutubeImport extends ChangeNotifier {
     failures.clear();
     log.clear();
     done = total = added = alreadyHere = repeats = 0;
+    ids = const [];
     fraction = 0;
     status = 'Getting ready…';
     notifyListeners();
@@ -310,6 +314,7 @@ class YoutubeImport extends ChangeNotifier {
       if (_cancelled) return false;
       if (problems.isNotEmpty) problem = problems.join('\n');
       final all = {for (final l in lists) ...l.ids};
+      ids = all.toList();
       final missing = {...all.where((id) => !have.contains(id))};
       repeats = entryCount - all.length;
       alreadyHere = all.length - missing.length;

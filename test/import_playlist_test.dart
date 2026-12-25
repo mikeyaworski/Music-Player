@@ -130,6 +130,7 @@ void main() {
     app.playlists.delete(app.playlists.named('Favorites')!);
     await import(); // Everything is here already.
     expect((app.importer.added, app.importer.alreadyHere), (0, 4));
+    expect(app.imported, hasLength(4));
     expect(made(), all);
 
     // Again with the playlist there: nothing is doubled.
@@ -164,6 +165,7 @@ void main() {
     expect(app.importer.failures, hasLength(2));
     expect(app.importer.failedSongs, ['Artist - Song 2']); // 3 is private.
     expect(made(), ['video000004', 'video000001']);
+    expect(app.imported, hasLength(2));
   });
 
   test('takes several playlists and videos at once', () async {
@@ -176,6 +178,11 @@ void main() {
     expect(made('Other'), ['video000005', 'video000001']);
     expect(app.playlists.playlists, hasLength(2));
     expect(app.importer.problem, contains('PLgone: No such playlist'));
+
+    // In the order of the links, for adding them to a playlist by hand.
+    expect(app.imported.map((s) => youtubeIdOf(s.path)), [
+      ...all, 'video000006', 'video000005', //
+    ]);
 
     // One wrong link stops it before anything is downloaded.
     await import('$other https://example.com/x');

@@ -48,7 +48,7 @@ class _ImportDialogState extends State<_ImportDialog> {
       makePlaylist: _makePlaylist,
     );
     return ListenableBuilder(
-      listenable: job,
+      listenable: Listenable.merge([job, app.library]),
       builder: (context, _) => AlertDialog(
         scrollable: true, // For small windows.
         title: const Text('Import from YouTube'),
@@ -138,6 +138,25 @@ class _ImportDialogState extends State<_ImportDialog> {
                       'Songs you already have are skipped.',
                       style: text.bodyMedium!.copyWith(color: Grays.faint),
                     ),
+                    if (app.imported case final songs when songs.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Imported ${count(songs.length)}, counting '
+                                'the ones you already had.',
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            FilledButton.tonal(
+                              onPressed: () => addToPlaylist(context, songs),
+                              child: const Text('Add to playlist…'),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (job.failures.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       Text(

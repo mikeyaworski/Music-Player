@@ -177,6 +177,15 @@ class AppModel {
     loudness.poke();
   }
 
+  List<Song> _withIds(List<String> ids) {
+    if (ids.isEmpty) return const [];
+    final byId = {for (final s in library.songs) ?youtubeIdOf(s.path): s};
+    return [for (final id in ids) ?byId[id]];
+  }
+
+  /// The songs of the last import that are in the library now.
+  List<Song> get imported => _withIds(importer.ids);
+
   /// [links] can be several, separated by spaces or new lines.
   Future<void> importFromYoutube(
     String links, {
@@ -195,9 +204,7 @@ class AppModel {
       onPlaylist: (name, ids) async {
         if (!makePlaylist || name.isEmpty || library.root != root) return;
         await _findNewSongs();
-        final byId = {for (final s in library.songs) ?youtubeIdOf(s.path): s};
-        final songs = [for (final id in ids) ?byId[id]];
-        tryEdit(() => playlists.addMissing(name, songs));
+        tryEdit(() => playlists.addMissing(name, _withIds(ids)));
       },
     );
     if (library.root != root) return;

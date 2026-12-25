@@ -604,6 +604,33 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('adds a finished import to a playlist', (t) async {
+    await start(t);
+    for (final n in [1, 2]) {
+      File('test/fixtures/untagged_cbr.mp3')
+          .copySync('${dir.path}/New $n [video00000$n].mp3');
+    }
+    await t.runAsync(app.library.refresh);
+    app.importer.ids = ['video000002', 'video000001', 'videofailed'];
+    await t.tap(find.byTooltip('Import from YouTube'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Imported 2 songs'), findsOneWidget);
+    await shot(t, 'import_done');
+    await t.tap(find.text('Add to playlist…'));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('Road trip'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(entries('Road trip'), [
+      'One.mp3', 'New 2 [video000002].mp3', 'New 1 [video000001].mp3', //
+    ]);
+    await finish(t);
+  });
+
   testWidgets('settings, song menu and accents', (t) async {
     await start(t);
     await t.tap(find.text('Two'), buttons: kSecondaryButton);
