@@ -69,11 +69,11 @@ jobs:
           mv "$app" "dmg/Music Player.app"
           ln -s /Applications dmg/Applications
           hdiutil create -volname "Music Player" -srcfolder dmg -format UDZO \
-            music-player-macos-arm64.dmg 2>&1 | tee -a log-macos.txt
+            music-player.dmg 2>&1 | tee -a log-macos.txt
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: music-player-macos-arm64.dmg
+          path: music-player.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -98,11 +98,11 @@ jobs:
         shell: pwsh
         run: |
           Rename-Item build/windows/x64/runner/Release "Music Player"
-          Compress-Archive "build/windows/x64/runner/Music Player" music-player-windows-x64.zip
+          Compress-Archive "build/windows/x64/runner/Music Player" music-player.zip
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: music-player-windows-x64.zip
+          path: music-player.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
