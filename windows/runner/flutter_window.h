@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "media_controls.h"
+#include "taskbar_buttons.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -34,8 +35,10 @@ class FlutterWindow : public Win32Window {
 
   // Folder picker, media keys and now-playing info for the Dart side.
   void SetUpChannel();
+  void SendButton(const char* name);
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   std::unique_ptr<MediaControls> media_controls_;
+  std::unique_ptr<TaskbarButtons> taskbar_buttons_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

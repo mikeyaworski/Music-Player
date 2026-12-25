@@ -6,29 +6,49 @@ import 'package:flutter/foundation.dart';
 
 import 'files.dart';
 
-/// Turns a pasted link into a clean playlist address. Throws an
-/// [ImportProblem] that explains what's wrong with it.
-String youtubePlaylistUrl(String input) {
-  final uri = Uri.tryParse(input.trim());
-  final host = uri?.host.toLowerCase() ?? '';
-  if (host.endsWith('spotify.com') || input.trim().startsWith('spotify:')) {
-    throw const ImportProblem(
-      'Spotify playlists can\'t be imported, because their songs can\'t be '
-      'downloaded. Paste a YouTube playlist link instead.',
-    );
+/// What a YouTube link points to: a video, a playlist, or a video that was
+/// opened from a playlist.
+class YoutubeLink {
+  final String? video, playlist;
+  const YoutubeLink._(this.video, this.playlist);
+
+  /// Throws an [ImportProblem] that explains what's wrong with the link.
+  factory YoutubeLink(String input) {
+    final uri = Uri.tryParse(input.trim());
+    final host = uri?.host.toLowerCase() ?? '';
+    if (host.endsWith('spotify.com') || input.trim().startsWith('spotify:')) {
+      throw const ImportProblem(
+        'Spotify songs can\'t be downloaded. Paste a YouTube link instead.',
+      );
+    }
+    final path = uri?.pathSegments ?? const <String>[];
+    String? video, playlist;
+    if (host == 'youtu.be') {
+      video = path.firstOrNull;
+    } else if (host == 'youtube.com' || host.endsWith('.youtube.com')) {
+      video = path.length > 1 && {'shorts', 'live', 'embed'}.contains(path[0])
+          ? path[1]
+          : uri!.queryParameters['v'];
+    } else {
+      throw const ImportProblem('That isn\'t a YouTube link.');
+    }
+    if (!_videoId.hasMatch(video ?? '')) video = null;
+    playlist = uri!.queryParameters['list'];
+    if (!RegExp(r'^[A-Za-z0-9_-]{2,}$').hasMatch(playlist ?? '') ||
+        // YouTube adds its endless automatic mixes to links by itself.
+        video != null && playlist!.startsWith('RD')) {
+      playlist = null;
+    }
+    if (video == null && playlist == null) {
+      throw const ImportProblem(
+        'That link doesn\'t lead to a YouTube video or playlist.',
+      );
+    }
+    return YoutubeLink._(video, playlist);
   }
-  final isYoutube =
-      host == 'youtu.be' ||
-      host == 'youtube.com' ||
-      host.endsWith('.youtube.com');
-  final id = uri?.queryParameters['list'] ?? '';
-  if (!isYoutube || !RegExp(r'^[A-Za-z0-9_-]{2,}$').hasMatch(id)) {
-    throw const ImportProblem(
-      'That isn\'t a YouTube playlist link. It should contain "list=".',
-    );
-  }
-  return 'https://www.youtube.com/playlist?list=$id';
 }
+
+final _videoId = RegExp(r'^[A-Za-z0-9_-]{11}$');
 
 /// The YouTube ID at the end of a file name, as in "Artist - Title [ID].m4a".
 String? youtubeIdOf(String path) =>
@@ -140,10 +160,10 @@ class VideoTags {
   ];
 }
 
-/// Downloads the songs of a YouTube playlist that aren't in the library yet,
+/// Downloads a YouTube video or playlist, except what the library already has,
 /// with the yt-dlp and ffmpeg installed on this computer. This app itself
 /// never connects to the internet.
-class PlaylistImport extends ChangeNotifier {
+class YoutubeImport extends ChangeNotifier {
   bool running = false, _cancelled = false;
   String status = '', playlistName = '';
   String? problem;
@@ -159,7 +179,14 @@ class PlaylistImport extends ChangeNotifier {
   double get progress => total == 0 ? 0 : (done + fraction) / total;
 
   /// Returns true if it ran to the end. [have] holds the IDs already there.
-  Future<bool> run(String link, String folder, Set<String> have) async {
+  /// A link to a video in a playlist gets just that video, unless
+  /// [wholePlaylist] is set.
+  Future<bool> run(
+    String link,
+    String folder,
+    Set<String> have, {
+    bool wholePlaylist = false,
+  }) async {
     if (running) return false;
     running = true;
     _cancelled = false;
@@ -169,34 +196,22 @@ class PlaylistImport extends ChangeNotifier {
     ids = const [];
     done = total = added = alreadyHere = 0;
     fraction = 0;
-    status = 'Reading the playlist…';
+    status = 'Getting ready…';
     notifyListeners();
     Directory? temp;
     try {
-      final url = youtubePlaylistUrl(link);
+      final target = YoutubeLink(link);
+      if (target.playlist == null) wholePlaylist = false;
       temp = Directory.systemTemp.createTempSync('music-player-import');
       await _need('yt-dlp', ['--version'], temp);
       await _need('ffmpeg', ['-version'], temp);
 
-      final listing = await _run('yt-dlp', [
-        '--ignore-config', '--flat-playlist', '--dump-single-json', //
-        '--no-warnings', '--encoding', 'utf-8', '--', url,
-      ], temp);
+      final single = !wholePlaylist && target.video != null;
+      final entries = single
+          ? [(id: target.video!, title: 'Downloading the song…')]
+          : await _list(target.playlist!, temp);
       if (_cancelled) return false;
-      if (listing.code != 0) throw ImportProblem(_reason(listing.errors));
-      final list = jsonDecode(listing.output) as Map<String, dynamic>;
-      playlistName = '${list['title'] ?? ''}'.trim();
-      final entries = [
-        for (final e in list['entries'] as List)
-          if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch('${e['id']}'))
-            (id: '${e['id']}', title: '${e['title'] ?? e['id']}'),
-      ];
       ids = {for (final e in entries) e.id}.toList();
-      if (ids.isEmpty) {
-        throw const ImportProblem(
-          'No videos were found in that playlist. It may be empty or private.',
-        );
-      }
       final titles = {for (final e in entries) e.id: e.title};
       final missing = ids.where((id) => !have.contains(id)).toList();
       alreadyHere = ids.length - missing.length;
@@ -211,6 +226,7 @@ class PlaylistImport extends ChangeNotifier {
           await _download(id, folder, temp);
           if (!_cancelled) added++;
         } on ImportProblem catch (e) {
+          if (single) rethrow;
           if (!_cancelled) failures.add('${titles[id]}: ${e.message}');
         }
         done++;
@@ -235,6 +251,33 @@ class PlaylistImport extends ChangeNotifier {
       _process = null;
       notifyListeners();
     }
+  }
+
+  /// Reads which videos a playlist has, and its name.
+  Future<List<({String id, String title})>> _list(
+    String playlist,
+    Directory temp,
+  ) async {
+    final listing = await _run('yt-dlp', [
+      '--ignore-config', '--flat-playlist', '--dump-single-json', //
+      '--no-warnings', '--encoding', 'utf-8', '--',
+      'https://www.youtube.com/playlist?list=$playlist',
+    ], temp);
+    if (_cancelled) return const [];
+    if (listing.code != 0) throw ImportProblem(_reason(listing.errors));
+    final list = jsonDecode(listing.output) as Map<String, dynamic>;
+    playlistName = '${list['title'] ?? ''}'.trim();
+    final entries = [
+      for (final e in list['entries'] as List)
+        if (_videoId.hasMatch('${e['id']}'))
+          (id: '${e['id']}', title: '${e['title'] ?? e['id']}'),
+    ];
+    if (entries.isEmpty) {
+      throw const ImportProblem(
+        'No videos were found in that playlist. It may be empty or private.',
+      );
+    }
+    return entries;
   }
 
   Future<void> _download(String id, String folder, Directory temp) async {

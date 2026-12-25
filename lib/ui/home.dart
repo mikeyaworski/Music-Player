@@ -6,6 +6,7 @@ import '../core/playlists.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
 import 'dialogs.dart';
+import 'drag_item.dart';
 import 'import_dialog.dart';
 import 'player_bar.dart';
 import 'queue_page.dart';
@@ -15,6 +16,12 @@ import 'theme.dart';
 import 'welcome.dart';
 
 enum _Tab { songs, playlists, queue }
+
+/// A playlist being dragged to another place in the list.
+class _PlaylistDrag {
+  final String name;
+  _PlaylistDrag(this.name);
+}
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -26,6 +33,7 @@ class _HomeState extends State<Home> {
   _Tab _tab = _Tab.songs;
   String? _playlist; // Name of the open playlist.
   String? _renaming; // Name of the playlist being renamed in the list.
+  int? _dropAt; // The playlist that a dragged one would land in front of.
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
 
@@ -195,49 +203,146 @@ class _HomeState extends State<Home> {
   );
 
   List<Widget> _playlistTiles(BuildContext context) {
-    final store = AppScope.of(context).playlists;
+    final lists = _app.playlists.playlists;
     return [
-      for (final c in store.conflicts)
-        ListTile(
-          dense: true,
-          leading: Icon(
-            Icons.warning_amber,
-            color: Theme.of(context).colorScheme.error,
-          ),
-          title: Text('${c.name} has two versions'),
-          subtitle: const Text('Choose what to keep'),
-          onTap: () => resolveConflict(context, c),
-        ),
-      for (final p in store.playlists)
-        if (p.name == _renaming)
-          _RenameField(
-            key: ValueKey('rename ${p.name}'),
-            playlist: p,
-            onDone: (name) => _finishRename(p, name),
-          )
-        else
-          DragTarget<SongDrag>(
-            onWillAcceptWithDetails: (d) =>
-                d.data.songs.isNotEmpty && d.data.playlist != p.name,
-            onAcceptWithDetails: (d) => _app.tryEdit(
-              () => _app.playlists.add(p, d.data.songs),
-              'Added ${count(d.data.songs.length)} to ${p.name}',
-            ),
-            builder: (_, hovering, _) => _SideItem(
-              label: p.name,
-              detail: count(p.entries.length),
-              selected: _tab == _Tab.playlists && p.name == _playlist,
-              highlighted: hovering.isNotEmpty,
-              onTap: () => _go(_Tab.playlists, p.name),
-              onMenu: (at) => _playlistContextMenu(context, p, at),
-            ),
-          ),
-      if (store.playlists.isEmpty)
+      ..._conflictTiles(context),
+      for (var i = 0; i < lists.length; i++) _playlistTile(context, i),
+      if (lists.isEmpty)
         const Padding(
           padding: EdgeInsets.all(16),
           child: Text('No playlists yet.'),
         ),
     ];
+  }
+
+  /// The list of playlists on a phone, where a handle at the side moves them.
+  Widget _phonePlaylists(BuildContext context) {
+    final lists = _app.playlists.playlists;
+    if (lists.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(8),
+        children: _playlistTiles(context),
+      );
+    }
+    return ReorderableListView.builder(
+      padding: const EdgeInsets.all(8),
+      buildDefaultDragHandles: false,
+      header: Column(children: _conflictTiles(context)),
+      itemCount: lists.length,
+      itemBuilder: (_, i) => KeyedSubtree(
+        key: ValueKey(lists[i].name),
+        child: lists[i].name == _renaming
+            ? _renameField(lists[i])
+            : _sideItem(
+                context,
+                lists[i],
+                trailing: ReorderableDragStartListener(
+                  index: i,
+                  child: const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: Icon(
+                      Icons.drag_handle_rounded,
+                      size: 20,
+                      color: Grays.faint,
+                      semanticLabel: 'Move',
+                    ),
+                  ),
+                ),
+              ),
+      ),
+      onReorderItem: (from, to) =>
+          _app.tryEdit(() => _app.playlists.movePlaylist(lists[from].name, to)),
+    );
+  }
+
+  List<Widget> _conflictTiles(BuildContext context) => [
+    for (final c in _app.playlists.conflicts)
+      ListTile(
+        dense: true,
+        leading: Icon(
+          Icons.warning_amber,
+          color: Theme.of(context).colorScheme.error,
+        ),
+        title: Text('${c.name} has two versions'),
+        subtitle: const Text('Choose what to keep'),
+        onTap: () => resolveConflict(context, c),
+      ),
+  ];
+
+  Widget _renameField(Playlist p) => _RenameField(
+    key: ValueKey('rename ${p.name}'),
+    playlist: p,
+    onDone: (name) => _finishRename(p, name),
+  );
+
+  Widget _sideItem(
+    BuildContext context,
+    Playlist p, {
+    bool highlighted = false,
+    Widget? trailing,
+  }) => _SideItem(
+    label: p.name,
+    detail: count(p.entries.length),
+    selected: _tab == _Tab.playlists && p.name == _playlist,
+    highlighted: highlighted,
+    onTap: () => _go(_Tab.playlists, p.name),
+    onMenu: (at) => _playlistContextMenu(context, p, at),
+    trailing: trailing,
+  );
+
+  /// Takes songs dropped onto it, and playlists dropped above or below it.
+  Widget _playlistTile(BuildContext context, int i) {
+    final lists = _app.playlists.playlists, p = lists[i];
+    if (p.name == _renaming) return _renameField(p);
+    return Builder(
+      key: ValueKey('playlist ${p.name}'),
+      builder: (tile) {
+        int landing(Offset at) => inLowerHalf(tile, at) ? i + 1 : i;
+        return DragTarget<Object>(
+          onWillAcceptWithDetails: (d) => switch (d.data) {
+            SongDrag(:final songs, :final playlist) =>
+              songs.isNotEmpty && playlist != p.name,
+            _PlaylistDrag() => true,
+            _ => false,
+          },
+          onMove: (d) {
+            if (d.data is! _PlaylistDrag) return;
+            final at = landing(d.offset);
+            if (at != _dropAt) setState(() => _dropAt = at);
+          },
+          onLeave: (_) => setState(() => _dropAt = null),
+          onAcceptWithDetails: (d) {
+            setState(() => _dropAt = null);
+            switch (d.data) {
+              case SongDrag(:final songs):
+                _app.addToPlaylist(p, songs);
+              case _PlaylistDrag(:final name):
+                final from = lists.indexWhere((l) => l.name == name);
+                final at = landing(d.offset);
+                _app.tryEdit(
+                  () => _app.playlists.movePlaylist(
+                    name,
+                    at > from ? at - 1 : at,
+                  ),
+                );
+            }
+          },
+          builder: (_, over, _) => DropLine(
+            top: _dropAt == i,
+            bottom: _dropAt == i + 1 && i + 1 == lists.length,
+            child: DragItem(
+              data: _PlaylistDrag(p.name),
+              label: p.name,
+              child: _sideItem(
+                context,
+                p,
+                highlighted: over.any((d) => d is SongDrag),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   AppModel get _app => AppScope.of(context);
@@ -437,7 +542,7 @@ class _HomeState extends State<Home> {
     builder: (_, _) => IconButton(
       tooltip: app.importer.running
           ? 'Importing from YouTube…'
-          : 'Import a YouTube playlist',
+          : 'Import from YouTube',
       iconSize: 22,
       onPressed: () => showImport(context),
       icon: app.importer.running
@@ -612,10 +717,12 @@ class _HomeState extends State<Home> {
       case _Tab.playlists:
         if (playlist == null) {
           return narrow
-              ? ListView(
-                  padding: const EdgeInsets.all(8),
-                  children: _playlistTiles(context),
-                )
+              ? platform.isPhone
+                    ? _phonePlaylists(context)
+                    : ListView(
+                        padding: const EdgeInsets.all(8),
+                        children: _playlistTiles(context),
+                      )
               : const Center(child: Text('Choose a playlist.'));
         }
         final words = searchWords(_search.text);
@@ -651,6 +758,7 @@ class _SideItem extends StatelessWidget {
   final bool selected, highlighted;
   final VoidCallback onTap;
   final void Function(Offset)? onMenu;
+  final Widget? trailing;
   const _SideItem({
     this.icon,
     required this.label,
@@ -659,6 +767,7 @@ class _SideItem extends StatelessWidget {
     required this.onTap,
     this.highlighted = false,
     this.onMenu,
+    this.trailing,
   });
 
   @override
@@ -719,6 +828,7 @@ class _SideItem extends StatelessWidget {
                     ],
                   ),
                 ),
+                ?trailing,
               ],
             ),
           ),

@@ -5,24 +5,31 @@ import 'package:music_player/core/importer.dart';
 import 'package:music_player/core/tags.dart';
 
 void main() {
-  test('accepts YouTube playlist links only', () {
-    const clean = 'https://www.youtube.com/playlist?list=PLabc_-9';
-    for (final ok in [
-      'https://www.youtube.com/playlist?list=PLabc_-9',
-      ' https://music.youtube.com/playlist?list=PLabc_-9&si=x ',
-      'https://youtu.be/dQw4w9WgXcQ?list=PLabc_-9',
-      'https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabc_-9&index=2',
+  test('understands YouTube links', () {
+    const v = 'dQw4w9WgXcQ', p = 'PLabc_-9';
+    for (final (link, video, playlist) in [
+      ('https://www.youtube.com/playlist?list=$p', null, p),
+      (' https://music.youtube.com/playlist?list=$p&si=x ', null, p),
+      ('https://youtu.be/$v?list=$p', v, p),
+      ('https://m.youtube.com/watch?v=$v&list=$p&index=2', v, p),
+      ('https://www.youtube.com/watch?v=$v&t=10s', v, null),
+      ('https://youtu.be/$v?si=x', v, null),
+      ('https://www.youtube.com/shorts/$v', v, null),
+      // An automatic mix, which nobody asked for.
+      ('https://www.youtube.com/watch?v=$v&list=RD$v&start_radio=1', v, null),
     ]) {
-      expect(youtubePlaylistUrl(ok), clean);
+      final got = YoutubeLink(link);
+      expect((got.video, got.playlist), (video, playlist), reason: link);
     }
     for (final bad in [
-      '', 'hello', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', //
-      'https://evilyoutube.com/playlist?list=PLabc',
+      '', 'hello', 'https://www.youtube.com/', 'https://youtu.be/short', //
+      'https://evilyoutube.com/watch?v=$v',
       'https://www.youtube.com/playlist?list=a%20--exec',
+      'https://www.youtube.com/watch?v=--exec=calc',
       'https://open.spotify.com/playlist/37i9dQ',
     ]) {
       expect(
-        () => youtubePlaylistUrl(bad),
+        () => YoutubeLink(bad),
         throwsA(isA<ImportProblem>()),
         reason: bad,
       );
@@ -81,7 +88,7 @@ void main() {
     () async {
       final dir = Directory.systemTemp.createTempSync('import');
       addTearDown(() => dir.deleteSync(recursive: true));
-      final job = PlaylistImport();
+      final job = YoutubeImport();
       const link = // Creative Commons music by Kevin MacLeod.
           'https://www.youtube.com/playlist?list=PLx53r85FKaLyb330JlHpPCOgr60pcCm-6';
       final ok = await job.run(link, dir.path, {});
@@ -101,6 +108,18 @@ void main() {
       final have = {for (final f in files) youtubeIdOf(f.path)!};
       await job.run(link, dir.path, have);
       expect((job.added, job.alreadyHere), (0, have.length));
+
+      // One video out of that playlist.
+      final one = have.first;
+      final video =
+          'https://www.youtube.com/watch?v=$one&list=${link.split('=').last}';
+      for (final f in files) {
+        f.deleteSync();
+      }
+      expect(await job.run(video, dir.path, {}), isTrue);
+      expect(youtubeIdOf(dir.listSync().single.path), one);
+      expect(await job.run(video, dir.path, {one}), isTrue);
+      expect((job.added, job.alreadyHere), (0, 1));
     },
     skip: Platform.environment['IMPORT_TEST'] == null,
     timeout: const Timeout(Duration(minutes: 4)),

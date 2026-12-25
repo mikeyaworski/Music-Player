@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../core/song.dart';
+import '../platform.dart' as platform;
 
 class QueuePage extends StatelessWidget {
   const QueuePage({super.key});
@@ -40,7 +41,7 @@ class QueuePage extends StatelessWidget {
                   key: ValueKey('q$i'),
                   index: i,
                   path: queue.queued[i],
-                  onTap: () => player.jumpToQueued(i),
+                  onPlay: () => player.jumpToQueued(i),
                   onRemove: () => player.removeQueued(i),
                 ),
                 onReorderItem: player.moveQueued,
@@ -55,7 +56,7 @@ class QueuePage extends StatelessWidget {
                   key: ValueKey('n$i'),
                   index: i,
                   path: queue.upNextAt(i),
-                  onTap: () => player.jumpToUpNext(i),
+                  onPlay: () => player.jumpToUpNext(i),
                   onRemove: () => player.removeUpNext(i),
                 ),
                 onReorderItem: player.moveUpNext,
@@ -91,13 +92,13 @@ class _Tile extends StatelessWidget {
   final String path;
   final bool current;
   final int index;
-  final VoidCallback? onTap, onRemove;
+  final VoidCallback? onPlay, onRemove;
   const _Tile({
     super.key,
     required this.path,
     this.current = false,
     this.index = 0,
-    this.onTap,
+    this.onPlay,
     this.onRemove,
   });
 
@@ -120,7 +121,15 @@ class _Tile extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        onTap: onTap,
+        // With a mouse, only the button plays, like in the song lists.
+        onTap: platform.isPhone ? onPlay : null,
+        leading: platform.isPhone || onPlay == null
+            ? null
+            : IconButton(
+                tooltip: 'Play ${song?.title ?? baseTitle(path)}',
+                onPressed: song == null ? null : onPlay,
+                icon: const Icon(Icons.play_arrow_rounded, size: 22),
+              ),
         contentPadding: const EdgeInsets.only(left: 16, right: 8),
         trailing: onRemove == null
             ? null

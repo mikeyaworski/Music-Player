@@ -8,7 +8,8 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
 - **Playlists** are plain `.m3u8` files in `<music folder>/Playlists`, with
   relative paths, so syncing the music folder (for example with Syncthing)
   syncs them too. If two devices change the same playlist, the app offers to
-  merge the versions or keep one.
+  merge the versions or keep one. The order you drag playlists into is kept in
+  `order.txt` next to them.
 - **The song index, queue and settings** are small JSON files in the app's own
   data folder on each device. They are not synced and can be rebuilt with
   Refresh.
@@ -17,9 +18,9 @@ tags in the files, and plays them. No account, no artwork, no online lookups.
 - **Internet**: the Android app has no internet permission, so it cannot go
   online. On Windows the app makes no connections itself; Windows has no such
   permission to withhold, so block `music_player.exe` in the firewall if you
-  want it enforced. The one online feature is the Windows-only YouTube playlist
+  want it enforced. The one online feature is the Windows-only YouTube
   importer, which runs your own `yt-dlp`.
-- **The importer** needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
+- **The importer** takes a link to a video or a playlist. It needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
   `Artist - Title [video id]`, and videos whose id is already in the library
   are skipped.
 - **Media keys** on Windows are claimed while a song is loaded, so other
@@ -37,6 +38,8 @@ SHA-256.
 
 The result is the whole folder `build/windows/x64/runner/Release`; keep its
 files together.
+
+Run `create-shortcut.bat` to get a `Music Player` shortcut to it in this folder.
 
 Android also needs the Android SDK and JDK 17 or later:
 

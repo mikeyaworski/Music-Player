@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +8,7 @@ import '../core/playlists.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
 import 'dialogs.dart';
+import 'drag_item.dart';
 import 'theme.dart';
 
 /// One row: a song, or a playlist line whose song isn't on this device.
@@ -52,14 +55,20 @@ class SongList extends StatefulWidget {
 
 class _SongListState extends State<SongList> {
   final _scroll = ScrollController();
+  final _focus = FocusNode(debugLabel: 'songs');
   final Set<int> _selected = {}; // Row numbers.
-  int _anchor = 0;
+
+  /// The row that a Shift-click selects from.
+  int? _anchor;
 
   /// The row that a dragged song would land in front of.
   int? _dropAt;
-  EdgeDraggingAutoScroller? _edgeScroll;
 
-  static final bool _mouse = !platform.isPhone;
+  bool get _mouse => !platform.isPhone;
+
+  /// On a phone, selecting is a mode of its own: taps tick songs until none
+  /// are left or it is closed.
+  bool get _picking => !_mouse && _selected.isNotEmpty;
 
   @override
   void didUpdateWidget(SongList old) {
@@ -68,7 +77,7 @@ class _SongListState extends State<SongList> {
     if (old.rows.length != widget.rows.length ||
         old.playlist?.name != widget.playlist?.name ||
         !identical(old.rows, widget.rows) && _rowsDiffer(old.rows)) {
-      _selected.clear();
+      _forget();
     }
   }
 
@@ -80,51 +89,77 @@ class _SongListState extends State<SongList> {
 
   @override
   void dispose() {
-    _edgeScroll?.stopAutoScroll();
+    _focus.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   void _toggle(int i) => setState(() {
-    _selected.contains(i) ? _selected.remove(i) : _selected.add(i);
+    if (!_selected.remove(i)) _selected.add(i);
     _anchor = i;
   });
 
+  void _forget() {
+    _selected.clear();
+    _anchor = null;
+  }
+
+  void _clear() => setState(_forget);
+
+  void _selectAll() => setState(
+    () => _selected.addAll([for (var i = 0; i < widget.rows.length; i++) i]),
+  );
+
   void _tap(int i) {
+    if (_mouse) return _click(i);
+    if (_picking) return _toggle(i);
+    // Puts the keyboard away after a search.
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (widget.rows[i].song != null) _play(i);
+  }
+
+  /// Selects like a file manager does.
+  void _click(int i) {
+    _focus.requestFocus();
     final keys = HardwareKeyboard.instance;
-    if (keys.isShiftPressed) {
+    final add = keys.isControlPressed || keys.isMetaPressed;
+    final from = _anchor;
+    if (keys.isShiftPressed && from != null) {
       setState(() {
-        for (
-          var k = _anchor < i ? _anchor : i;
-          k <= (_anchor < i ? i : _anchor);
-          k++
-        ) {
+        if (!add) _selected.clear();
+        for (var k = min(from, i); k <= max(from, i); k++) {
           _selected.add(k);
         }
       });
-    } else if (_selected.isNotEmpty ||
-        keys.isControlPressed ||
-        keys.isMetaPressed) {
+    } else if (add) {
       _toggle(i);
-    } else if (widget.rows[i].song case final song?) {
-      _anchor = i;
-      // Puts the keyboard away after a search.
-      if (platform.isPhone) FocusManager.instance.primaryFocus?.unfocus();
-      final songs = [
-        for (final r in widget.rows)
-          if (r.song != null) r.song!,
-      ];
-      final at = widget.rows.take(i).where((r) => r.song != null).length;
-      assert(identical(songs[at], song));
-      AppScope.of(context).player.playFrom(songs, at);
+    } else {
+      _selectOnly(i);
     }
   }
 
-  List<int> _targets(int? row) => row == null || _selected.contains(row)
-      ? (_selected.toList()..sort())
-      : [row];
+  void _selectOnly(int i) => setState(() {
+    _selected
+      ..clear()
+      ..add(i);
+    _anchor = i;
+  });
+
+  void _play(int i) {
+    final songs = [
+      for (final r in widget.rows)
+        if (r.song != null) r.song!,
+    ];
+    final at = widget.rows.take(i).where((r) => r.song != null).length;
+    AppScope.of(context).player.playFrom(songs, at);
+  }
+
+  /// What an action on [row] applies to: the selection, if it is part of it.
+  List<int> _targets(int row) =>
+      _selected.contains(row) ? (_selected.toList()..sort()) : [row];
 
   Future<void> _menu(Offset at, int row) async {
+    if (_mouse && !_selected.contains(row)) _selectOnly(row);
     final targets = _targets(row);
     final screen = Overlay.of(context).context.size!;
     final action = await showMenu<void Function(List<int>)>(
@@ -154,10 +189,11 @@ class _SongListState extends State<SongList> {
                 AppScope.of(context).showInFolder(widget.rows[t.single].song!),
             child: const Text('Show in folder'),
           ),
-        PopupMenuItem(
-          value: (t) => setState(() => _selected.addAll(t)),
-          child: const Text('Select'),
-        ),
+        if (!_mouse && !_picking)
+          PopupMenuItem(
+            value: (t) => _toggle(t.single),
+            child: const Text('Select'),
+          ),
       ],
     );
     if (action != null && mounted) action(targets);
@@ -168,7 +204,10 @@ class _SongListState extends State<SongList> {
       if (widget.rows[i].song != null) widget.rows[i].song!,
   ];
 
-  void _done() => setState(_selected.clear);
+  /// Leaves the phone's select mode once its songs have been dealt with.
+  void _done() {
+    if (_picking) _clear();
+  }
 
   void _playNext(List<int> rows) {
     AppScope.of(context).player.playNext(_songs(rows));
@@ -188,7 +227,7 @@ class _SongListState extends State<SongList> {
   void _remove(List<int> rows) {
     final app = AppScope.of(context), playlist = widget.playlist!;
     final indexes = {for (final i in rows) widget.rows[i].index};
-    _selected.clear();
+    _forget();
     app.tryEdit(() => app.playlists.removeAt(playlist, indexes));
   }
 
@@ -197,84 +236,89 @@ class _SongListState extends State<SongList> {
     final app = AppScope.of(context);
     if (widget.rows.isEmpty) return Center(child: widget.empty);
     return PopScope(
-      canPop: _selected.isEmpty,
+      canPop: !_picking,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) _done();
+        if (!popped) _clear();
       },
-      child: Column(
-        children: [
-          if (_selected.isNotEmpty) _selectionBar(context),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: app.player,
-              builder: (context, _) {
-                final playing = app.player.queue.current;
-                return LayoutBuilder(
-                  builder: (context, size) {
-                    final wide = size.maxWidth >= 640;
-                    final extent = wide ? 46.0 : 60.0;
-                    Widget row(BuildContext _, int i) =>
-                        _row(context, i, wide, playing);
-                    final list = Scrollbar(
-                      controller: _scroll,
-                      interactive: true,
-                      child: widget.reorderable && !_mouse && _selected.isEmpty
-                          ? ReorderableListView.builder(
-                              scrollController: _scroll,
-                              buildDefaultDragHandles: false,
-                              itemExtent: extent,
-                              itemCount: widget.rows.length,
-                              itemBuilder: row,
-                              onReorderItem: (from, to) => app.tryEdit(
-                                () => app.playlists.move(
-                                  widget.playlist!,
-                                  from,
-                                  to,
-                                ),
-                              ),
-                            )
-                          : ListView.builder(
-                              controller: _scroll,
-                              itemExtent: extent,
-                              itemCount: widget.rows.length,
-                              itemBuilder: row,
-                            ),
-                    );
-                    if (!wide) return list;
-                    return Column(
-                      children: [
-                        const _ColumnTitles(),
-                        Expanded(child: list),
-                      ],
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _clear,
+          const SingleActivator(LogicalKeyboardKey.keyA, control: true):
+              _selectAll,
+          const SingleActivator(LogicalKeyboardKey.keyA, meta: true):
+              _selectAll,
+        },
+        child: Focus(focusNode: _focus, child: _list(context, app)),
       ),
     );
   }
 
+  Widget _list(BuildContext context, AppModel app) => Column(
+    children: [
+      if (_picking) _selectionBar(context),
+      Expanded(
+        child: ListenableBuilder(
+          listenable: app.player,
+          builder: (context, _) {
+            final playing = app.player.queue.current;
+            return LayoutBuilder(
+              builder: (context, size) {
+                final wide = size.maxWidth >= 640;
+                final extent = wide ? 46.0 : 60.0;
+                Widget row(BuildContext _, int i) =>
+                    _row(context, i, wide, playing);
+                final list = Scrollbar(
+                  controller: _scroll,
+                  interactive: true,
+                  child: widget.reorderable && !_mouse && !_picking
+                      ? ReorderableListView.builder(
+                          scrollController: _scroll,
+                          buildDefaultDragHandles: false,
+                          itemExtent: extent,
+                          itemCount: widget.rows.length,
+                          itemBuilder: row,
+                          onReorderItem: (from, to) => app.tryEdit(
+                            () =>
+                                app.playlists.move(widget.playlist!, from, to),
+                          ),
+                        )
+                      : ListView.builder(
+                          controller: _scroll,
+                          itemExtent: extent,
+                          itemCount: widget.rows.length,
+                          itemBuilder: row,
+                        ),
+                );
+                if (!wide) return list;
+                return Column(
+                  children: [
+                    const _ColumnTitles(),
+                    Expanded(child: list),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ),
+    ],
+  );
+
   Widget _selectionBar(BuildContext context) {
-    final rows = _targets(null);
+    final rows = _selected.toList()..sort();
     return Material(
       color: Grays.raised,
       child: Row(
         children: [
           IconButton(
             tooltip: 'Clear selection',
-            onPressed: _done,
+            onPressed: _clear,
             icon: const Icon(Icons.close),
           ),
           Expanded(child: Text('${rows.length} selected')),
           IconButton(
             tooltip: 'Select all',
-            onPressed: () => setState(
-              () =>
-                  _selected.addAll(List.generate(widget.rows.length, (i) => i)),
-            ),
+            onPressed: _selectAll,
             icon: const Icon(Icons.select_all),
           ),
           IconButton(
@@ -298,18 +342,22 @@ class _SongListState extends State<SongList> {
     );
   }
 
-  Widget _row(BuildContext context, int i, bool wide, String? playing) {
-    final row = widget.rows[i];
+  Widget _row(BuildContext context, int i, bool wide, String? current) {
+    final row = widget.rows[i], player = AppScope.of(context).player;
+    final isCurrent = row.song != null && row.song!.path == current;
     final child = _Row(
       key: ValueKey(i),
       row: row,
       number: i + 1,
       wide: wide,
+      mouse: _mouse,
+      picking: _picking,
       selected: _selected.contains(i),
-      current: row.song != null && row.song!.path == playing,
-      dragIndex: widget.reorderable && !_mouse && _selected.isEmpty ? i : null,
+      current: isCurrent,
+      playing: isCurrent && player.playing,
+      dragIndex: widget.reorderable && !_mouse && !_picking ? i : null,
       onTap: () => _tap(i),
-      onSelect: () => _toggle(i),
+      onPlay: () => isCurrent ? player.toggle() : _play(i),
       onMenu: (at) => _menu(at, i),
     );
     return _mouse ? _draggable(context, i, child) : child;
@@ -318,109 +366,48 @@ class _SongListState extends State<SongList> {
   /// With a mouse, rows can be dragged onto a playlist in the sidebar, or up
   /// and down to reorder the playlist that is shown.
   Widget _draggable(BuildContext context, int i, Widget child) {
-    final targets = _selected.contains(i) ? _targets(i) : [i];
-    final drag = SongDrag(_songs(targets), widget.playlist?.name, {
-      for (final t in targets) widget.rows[t].index,
-    });
-    final draggable = Draggable<SongDrag>(
-      data: drag,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: _DragLabel(
-        targets.length == 1 ? widget.rows[i].title : count(targets.length),
-      ),
-      onDragUpdate: (d) => _scrollAtEdges(context, d.globalPosition),
-      onDragEnd: (_) {
-        _edgeScroll?.stopAutoScroll();
-        if (mounted) setState(() => _dropAt = null);
-      },
+    final targets = _targets(i);
+    final draggable = DragItem(
+      data: SongDrag(_songs(targets), widget.playlist?.name, {
+        for (final t in targets) widget.rows[t].index,
+      }),
+      label: targets.length == 1 ? widget.rows[i].title : count(targets.length),
       child: child,
     );
     if (!widget.reorderable) return draggable;
 
-    int landing(BuildContext row, Offset at) {
-      final box = row.findRenderObject()! as RenderBox;
-      return box.globalToLocal(at).dy < box.size.height / 2 ? i : i + 1;
-    }
-
-    final accent = Theme.of(context).colorScheme.primary;
     return Builder(
-      builder: (rowContext) => DragTarget<SongDrag>(
-        onWillAcceptWithDetails: (d) =>
-            d.data.playlist == widget.playlist!.name,
-        onMove: (d) {
-          final at = landing(rowContext, d.offset);
-          if (at != _dropAt) setState(() => _dropAt = at);
-        },
-        onLeave: (_) => setState(() => _dropAt = null),
-        onAcceptWithDetails: (d) {
-          final app = AppScope.of(context), at = landing(rowContext, d.offset);
-          _selected.clear();
-          app.tryEdit(
-            () =>
-                app.playlists.moveBefore(widget.playlist!, d.data.indexes, at),
-          );
-        },
-        builder: (_, _, _) => Stack(
-          children: [
-            Positioned.fill(child: draggable),
-            for (final (edge, row) in [(true, i), (false, i + 1)])
-              if (_dropAt == row && (edge || row == widget.rows.length))
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  top: edge ? 0 : null,
-                  bottom: edge ? null : 0,
-                  child: Container(height: 2, color: accent),
-                ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _scrollAtEdges(BuildContext context, Offset at) {
-    if (!_scroll.hasClients) return;
-    final view = _scroll.position.context.notificationContext;
-    final state = view == null ? null : Scrollable.maybeOf(view);
-    if (state == null) return;
-    if (_edgeScroll?.scrollable != state) {
-      _edgeScroll = EdgeDraggingAutoScroller(state, velocityScalar: 20);
-    }
-    _edgeScroll!.startAutoScrollIfNecessary(
-      Rect.fromCenter(center: at, width: 1, height: 60),
-    );
-  }
-}
-
-class _DragLabel extends StatelessWidget {
-  final String text;
-  const _DragLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 14, top: 10),
-    child: Material(
-      color: Theme.of(context).colorScheme.primary,
-      borderRadius: BorderRadius.circular(6),
-      elevation: 8,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 260),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onPrimary,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-            ),
+      builder: (rowContext) {
+        int landing(Offset at) => inLowerHalf(rowContext, at) ? i + 1 : i;
+        return DragTarget<SongDrag>(
+          onWillAcceptWithDetails: (d) =>
+              d.data.playlist == widget.playlist!.name,
+          onMove: (d) {
+            final at = landing(d.offset);
+            if (at != _dropAt) setState(() => _dropAt = at);
+          },
+          onLeave: (_) => setState(() => _dropAt = null),
+          onAcceptWithDetails: (d) {
+            final app = AppScope.of(context), at = landing(d.offset);
+            _dropAt = null;
+            _clear();
+            app.tryEdit(
+              () => app.playlists.moveBefore(
+                widget.playlist!,
+                d.data.indexes,
+                at,
+              ),
+            );
+          },
+          builder: (_, _, _) => DropLine(
+            top: _dropAt == i,
+            bottom: _dropAt == i + 1 && i + 1 == widget.rows.length,
+            child: draggable,
           ),
-        ),
-      ),
-    ),
-  );
+        );
+      },
+    );
+  }
 }
 
 // Shared by the rows and the titles above them, so that they line up.
@@ -486,20 +473,23 @@ class _ColumnTitles extends StatelessWidget {
 class _Row extends StatefulWidget {
   final SongRow row;
   final int number;
-  final bool wide, selected, current;
+  final bool wide, mouse, picking, selected, current, playing;
   final int? dragIndex;
-  final VoidCallback onTap, onSelect;
+  final VoidCallback onTap, onPlay;
   final void Function(Offset) onMenu;
   const _Row({
     super.key,
     required this.row,
     required this.number,
     required this.wide,
+    required this.mouse,
+    required this.picking,
     required this.selected,
     required this.current,
+    required this.playing,
     required this.dragIndex,
     required this.onTap,
-    required this.onSelect,
+    required this.onPlay,
     required this.onMenu,
   });
 
@@ -537,6 +527,40 @@ class _RowState extends State<_Row> {
     );
     final time = cell(
       song == null || song.durationMs == 0 ? '' : clock(song.durationMs),
+    );
+    final tick = w.picking
+        ? Checkbox(value: w.selected, onChanged: (_) => w.onTap())
+        : null;
+    // Only a click on this plays the song; the rest of the row selects it.
+    final playButton = Stack(
+      alignment: Alignment.center,
+      children: [
+        if (!_hover || song == null)
+          w.current
+              ? Icon(
+                  Icons.graphic_eq_rounded,
+                  size: 18,
+                  color: accent,
+                  semanticLabel: 'Current song',
+                )
+              : ExcludeSemantics(child: cell('${w.number}')),
+        if (song != null)
+          Opacity(
+            opacity: _hover ? 1 : 0,
+            alwaysIncludeSemantics: true,
+            child: IconButton(
+              tooltip: '${w.playing ? 'Pause' : 'Play'} ${w.row.title}',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              iconSize: 22,
+              color: Grays.text,
+              icon: Icon(
+                w.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              ),
+              onPressed: w.onPlay,
+            ),
+          ),
+      ],
     );
     final showActions = _hover || !w.wide;
     final actions = Row(
@@ -584,30 +608,21 @@ class _RowState extends State<_Row> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
       child: Material(
-        color: w.selected ? Grays.raised : Colors.transparent,
+        color: w.selected ? Grays.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onHover: (h) => setState(() => _hover = h),
+          // The usual hover color would hide that the row is selected.
+          hoverColor: w.selected ? Grays.selectedHover : null,
           onTap: w.onTap,
           onTapDown: (d) => _touch = d.globalPosition,
           // Touch and hold is a phone's right-click.
-          onLongPress: platform.isPhone ? () => w.onMenu(_touch) : w.onSelect,
+          onLongPress: w.mouse ? null : () => w.onMenu(_touch),
           onSecondaryTapUp: (d) => w.onMenu(d.globalPosition),
           child: w.wide
               ? _columns(
-                  number: w.selected
-                      ? Icon(Icons.check_rounded, size: 18, color: accent)
-                      : _hover && song != null
-                      ? const Icon(Icons.play_arrow_rounded, size: 20)
-                      : w.current
-                      ? Icon(
-                          Icons.graphic_eq_rounded,
-                          size: 18,
-                          color: accent,
-                          semanticLabel: 'Current song',
-                        )
-                      : cell('${w.number}'),
+                  number: w.mouse ? playButton : tick ?? cell('${w.number}'),
                   title: title,
                   artist: cell(song?.artist ?? missing),
                   album: cell(song?.album ?? ''),
@@ -618,11 +633,13 @@ class _RowState extends State<_Row> {
                   padding: const EdgeInsets.only(left: 8),
                   child: Row(
                     children: [
-                      if (w.selected)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: Icon(Icons.check_rounded, color: accent),
-                        ),
+                      if (w.mouse) ...[
+                        SizedBox(width: 40, child: playButton),
+                        const SizedBox(width: 4),
+                      ] else if (tick != null) ...[
+                        tick,
+                        const SizedBox(width: 8),
+                      ],
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,

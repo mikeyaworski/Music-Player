@@ -196,11 +196,51 @@ class PlaylistStore extends ChangeNotifier {
         }
       }
     }
-    lists.sort((a, b) => fold(a.name).compareTo(fold(b.name)));
+    _order = _readOrder();
+    final place = {for (final (i, name) in _order.indexed) name: i};
+    int rank(Playlist p) => place[p.name] ?? place.length; // New ones last.
+    lists.sort((a, b) {
+      final c = rank(a).compareTo(rank(b));
+      return c != 0 ? c : fold(a.name).compareTo(fold(b.name));
+    });
     playlists = lists;
     conflicts = clashes;
     _startWatching();
     notifyListeners();
+  }
+
+  /// The playlist names in the order the user dragged them into; empty for
+  /// alphabetical. Kept next to the playlists, so that it syncs too.
+  List<String> _order = const [];
+
+  File get _orderFile => File(joinPath(_dir!.path, 'order.txt'));
+
+  List<String> _readOrder() {
+    try {
+      if (!_orderFile.existsSync()) return const [];
+      final names = _orderFile.readAsStringSync().split(RegExp(r'[\r\n]+'));
+      return [
+        for (final n in names)
+          if (n.isNotEmpty) n,
+      ];
+    } on FileSystemException {
+      return _order; // Being replaced by a sync right now.
+    }
+  }
+
+  void _writeOrder(List<String> names) =>
+      writeAtomically(_orderFile, '${names.join('\n')}\n');
+
+  /// Moves a playlist; [to] is its index once it has been taken out.
+  void movePlaylist(String name, int to) {
+    final names = [for (final p in playlists) p.name];
+    final from = names.indexOf(name);
+    if (from < 0 || from == to) return;
+    names
+      ..removeAt(from)
+      ..insert(to.clamp(0, names.length), name);
+    _writeOrder(names);
+    reload();
   }
 
   List<PlaylistEntry> _read(File f) {
@@ -230,7 +270,7 @@ class PlaylistStore extends ChangeNotifier {
   File _fileFor(String name) => File(joinPath(_dir!.path, '$name.m3u8'));
 
   Playlist create(String name, [List<Song> songs = const []]) {
-    _write(_fileFor(name), [for (final s in songs) PlaylistEntry.of(s)]);
+    _write(_fileFor(name), _missingFrom(const [], songs));
     reload();
     return named(name)!;
   }
@@ -238,6 +278,9 @@ class PlaylistStore extends ChangeNotifier {
   void rename(Playlist p, String name) {
     final ext = p.file.path.split('.').last;
     p.file.renameSync(joinPath(_dir!.path, '$name.$ext'));
+    if (_order.contains(p.name)) {
+      _writeOrder([for (final n in _order) n == p.name ? name : n]);
+    }
     reload();
   }
 
@@ -250,15 +293,35 @@ class PlaylistStore extends ChangeNotifier {
   /// an edit that just arrived from another device isn't overwritten.
   void _edit(Playlist p, void Function(List<PlaylistEntry>) change) {
     final entries = p.file.existsSync() ? _read(p.file) : [...p.entries];
+    final before = formatM3u(entries);
     change(entries);
-    _write(p.file, entries);
+    // An untouched file has nothing to sync.
+    if (formatM3u(entries) != before) _write(p.file, entries);
     reload();
   }
 
-  void add(Playlist p, List<Song> songs) => _edit(
-    p,
-    (list) => list.addAll([for (final s in songs) PlaylistEntry.of(s)]),
-  );
+  /// The songs that [list] lacks, each once.
+  static List<PlaylistEntry> _missingFrom(
+    List<PlaylistEntry> list,
+    List<Song> songs,
+  ) {
+    final have = {for (final e in list) e.path};
+    return [
+      for (final s in songs)
+        if (have.add(s.path)) PlaylistEntry.of(s),
+    ];
+  }
+
+  /// Adds the songs that aren't in the playlist yet and returns how many.
+  int add(Playlist p, List<Song> songs) {
+    var added = 0;
+    _edit(p, (list) {
+      final extra = _missingFrom(list, songs);
+      added = extra.length;
+      list.addAll(extra);
+    });
+    return added;
+  }
 
   /// Removes the entries at [indexes] of [p] as shown on screen.
   void removeAt(Playlist p, Set<int> indexes) {
@@ -322,9 +385,7 @@ class PlaylistStore extends ChangeNotifier {
       create(name, songs);
       return;
     }
-    final have = {for (final e in existing.entries) e.path};
-    final extra = songs.where((s) => have.add(s.path)).toList();
-    if (extra.isNotEmpty) add(existing, extra);
+    add(existing, songs);
   }
 
   // An entry is identified by its path plus which repeat of that path it is.

@@ -94,10 +94,7 @@ Future<void> addToPlaylist(BuildContext context, List<Song> songs) async {
     ),
   );
   if (choice is Playlist) {
-    app.tryEdit(
-      () => app.playlists.add(choice, songs),
-      'Added ${count(songs.length)} to ${choice.name}',
-    );
+    app.addToPlaylist(choice, songs);
   } else if (choice == true && context.mounted) {
     final name = await askPlaylistName(context);
     if (name != null) {

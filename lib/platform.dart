@@ -48,7 +48,7 @@ void claimMediaKeys(bool claim) {
 bool get canShowFolders => Platform.isWindows;
 
 /// Touch first, so no dragging with a mouse.
-bool get isPhone => Platform.isAndroid;
+bool isPhone = Platform.isAndroid; // Tests change this.
 
 bool get isDesktopWindows => Platform.isWindows;
 

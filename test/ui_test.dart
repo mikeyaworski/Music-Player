@@ -16,6 +16,7 @@ import 'package:music_player/core/loudness.dart';
 import 'package:music_player/core/playlists.dart';
 import 'package:music_player/engine/audio_engine.dart';
 import 'package:music_player/main.dart';
+import 'package:music_player/platform.dart' as platform;
 import 'package:music_player/player.dart';
 import 'package:music_player/ui/theme.dart';
 
@@ -142,9 +143,31 @@ void main() {
     return g;
   }
 
+  Future<void> play(WidgetTester t, String title) async {
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(t.getCenter(find.text(title).first));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Play $title'));
+    await t.pumpAndSettle();
+    await mouse.removePointer();
+  }
+
+  /// Titles of the rows that a right-click would act on.
+  Set<String> selected(WidgetTester t) => {
+    for (final m in t.widgetList<Material>(find.byType(Material)))
+      if (m.color == Grays.selected)
+        for (final name in ['Café del Mar', 'Two', 'Three', 'Four'])
+          if (find
+              .descendant(of: find.byWidget(m), matching: find.text(name))
+              .evaluate()
+              .isNotEmpty)
+            name,
+  };
+
   testWidgets('plays a song and shows it', (t) async {
     await start(t);
-    await t.tap(find.text('Two'));
+    await play(t, 'Two');
     await t.pumpAndSettle();
     expect(app.player.current!.path, 'Two.mp3');
     expect(find.text('Two'), findsNWidgets(2)); // The list and the player.
@@ -159,13 +182,137 @@ void main() {
 
   testWidgets('searching filters and typing a space does not pause', (t) async {
     await start(t);
-    await t.tap(find.text('Two'));
+    await play(t, 'Two');
     await t.enterText(find.byType(TextField), 'cafe bjork');
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     await t.pumpAndSettle();
     expect(app.player.playing, isTrue);
     expect(find.text('Café del Mar'), findsOneWidget);
     expect(find.text('Three'), findsNothing);
+    await finish(t);
+  });
+
+  testWidgets('clicking selects like a file manager', (t) async {
+    await start(t);
+    Future<void> click(String name, [LogicalKeyboardKey? key]) async {
+      if (key != null) await t.sendKeyDownEvent(key);
+      await t.tap(find.text(name), kind: PointerDeviceKind.mouse);
+      if (key != null) await t.sendKeyUpEvent(key);
+      await t.pumpAndSettle();
+    }
+
+    // Sorted by title: Café del Mar, Four, Three, Two.
+    await click('Two');
+    expect(app.player.hasSong, isFalse);
+    expect(selected(t), {'Two'});
+    await click('Four', LogicalKeyboardKey.shift);
+    expect(selected(t), {'Two', 'Three', 'Four'});
+    await shot(t, 'selected');
+    await click('Three', LogicalKeyboardKey.shift);
+    expect(selected(t), {'Two', 'Three'});
+    await click('Café del Mar', LogicalKeyboardKey.control);
+    await click('Three', LogicalKeyboardKey.control);
+    expect(selected(t), {'Two', 'Café del Mar'});
+
+    // A right-click on the selection acts on all of it.
+    await t.tap(find.text('Two'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add to queue'));
+    await t.pumpAndSettle();
+    expect(app.player.queue.queued, ['One.mp3', 'Two.mp3']);
+
+    // Anywhere else it acts on that song alone.
+    await t.tap(find.text('Four'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    expect(selected(t), {'Four'});
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+
+    await t.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await t.pumpAndSettle();
+    expect(selected(t), hasLength(4));
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(selected(t), isEmpty);
+    await finish(t);
+  });
+
+  testWidgets('dragging a playlist moves it', (t) async {
+    await start(t);
+    final to = t.getCenter(find.text('Road trip')) + const Offset(0, 25);
+    final g = await dragFrom(t, find.text('Morning'), to);
+    await t.pumpAndSettle();
+    await shot(t, 'drag_playlist');
+    await g.up();
+    await t.pumpAndSettle();
+    expect(app.playlists.playlists.map((p) => p.name), [
+      'Road trip',
+      'Morning',
+    ]);
+    // And back up, above the first one.
+    final top = t.getCenter(find.text('Road trip')) - const Offset(0, 8);
+    final back = await dragFrom(t, find.text('Morning'), top);
+    await back.up();
+    await t.pumpAndSettle();
+    expect(app.playlists.playlists.first.name, 'Morning');
+    await finish(t);
+  });
+
+  testWidgets('dropping a song twice adds it once', (t) async {
+    await start(t);
+    for (var i = 0; i < 2; i++) {
+      final g = await dragFrom(
+        t,
+        find.text('Three'),
+        t.getCenter(find.text('Road trip')),
+      );
+      await g.up();
+      await t.pumpAndSettle();
+    }
+    expect(entries('Road trip'), ['One.mp3', 'Three.mp3']);
+    expect(find.text('Already in Road trip'), findsOneWidget);
+    await finish(t);
+  });
+
+  testWidgets('a phone selects with checkboxes', (t) async {
+    platform.isPhone = true;
+    addTearDown(() => platform.isPhone = false);
+    await start(t, size: const Size(390, 800));
+    await t.longPress(find.text('Two'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Select'));
+    await t.pumpAndSettle();
+    expect(find.byType(Checkbox), findsNWidgets(4));
+    await t.tap(find.text('Four'));
+    await t.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    expect(app.player.hasSong, isFalse);
+    await shot(t, 'phone_select');
+    await t.tap(find.byTooltip('Add to queue'));
+    await t.pumpAndSettle();
+    expect(app.player.queue.queued, ['Four.mp3', 'Two.mp3']);
+    expect(find.byType(Checkbox), findsNothing);
+    await t.tap(find.text('Three')); // Taps play again.
+    await t.pumpAndSettle();
+    expect(app.player.current!.path, 'Three.mp3');
+
+    // Playlists have a handle to move them by.
+    await t.tap(find.text('Playlists'));
+    await t.pumpAndSettle();
+    await shot(t, 'phone_playlists');
+    final g = await t.startGesture(
+      t.getCenter(find.byIcon(Icons.drag_handle_rounded).first),
+    );
+    await t.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(const Offset(0, 15));
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    await g.up();
+    await t.pumpAndSettle();
+    expect(app.playlists.playlists.first.name, 'Road trip');
     await finish(t);
   });
 
@@ -274,13 +421,31 @@ void main() {
     await shot(t, 'settings');
     await t.tap(find.text('Done'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Import a YouTube playlist'));
+    await t.tap(find.byTooltip('Import from YouTube'));
     await t.pumpAndSettle();
+    final wholeList = find.text('Import the whole playlist');
+    await t.enterText(
+      find.byType(TextField).last,
+      'https://youtu.be/dQw4w9WgXcQ',
+    );
+    await t.pump();
+    expect(wholeList, findsNothing);
+    await t.enterText(
+      find.byType(TextField).last,
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabc_-9',
+    );
+    await t.pump();
+    expect(find.text('Create a playlist too'), findsNothing);
+    await t.tap(wholeList);
+    await t.pumpAndSettle();
+    expect(find.text('Create a playlist too'), findsOneWidget);
     await shot(t, 'import');
     await finish(t);
   });
 
   testWidgets('fits a phone', (t) async {
+    platform.isPhone = true;
+    addTearDown(() => platform.isPhone = false);
     await start(t, size: const Size(390, 800));
     await t.tap(find.text('Two'));
     await t.pumpAndSettle();

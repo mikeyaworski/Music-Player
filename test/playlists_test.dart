@@ -61,18 +61,48 @@ void main() {
   });
 
   test('moves and removes the right one of duplicate songs', () {
-    final p = store.create('Mix', [
-      song('a.mp3'),
-      song('b.mp3'),
-      song('a.mp3'),
-      song('c.mp3'),
-    ]);
+    // Another program may have put a song in twice.
+    store.create('Mix');
+    file('Mix.m3u8')
+        .writeAsStringSync('../a.mp3\n../b.mp3\n../a.mp3\n../c.mp3\n');
+    store.reload();
+    final p = store.named('Mix')!;
     store.move(p, 2, 0);
     expect(paths('Mix'), ['a.mp3', 'a.mp3', 'b.mp3', 'c.mp3']);
     store.move(store.named('Mix')!, 0, 3);
     expect(paths('Mix'), ['a.mp3', 'b.mp3', 'c.mp3', 'a.mp3']);
     store.removeAt(store.named('Mix')!, {0});
     expect(paths('Mix'), ['b.mp3', 'c.mp3', 'a.mp3']);
+  });
+
+  test('never adds a song twice', () {
+    final p = store.create('Mix', [song('a'), song('b'), song('a')]);
+    expect(paths('Mix'), ['a', 'b']);
+    expect(store.add(p, [song('b'), song('c'), song('c')]), 1);
+    expect(paths('Mix'), ['a', 'b', 'c']);
+    expect(store.add(p, [song('a')]), 0);
+    // Also if it just arrived from another device.
+    file('Mix.m3u8').writeAsStringSync('../a\n../new\n');
+    expect(store.add(p, [song('new')]), 0);
+    expect(paths('Mix'), ['a', 'new']);
+  });
+
+  test('keeps playlists in the order they were dragged into', () {
+    List<String> names() => [for (final p in store.playlists) p.name];
+    for (final n in ['b', 'c', 'a']) {
+      store.create(n);
+    }
+    expect(names(), ['a', 'b', 'c']);
+    store.movePlaylist('a', 2);
+    expect(names(), ['b', 'c', 'a']);
+    store.rename(store.named('c')!, 'Z');
+    expect(names(), ['b', 'Z', 'a']);
+    store.create('0 new');
+    expect(names(), ['b', 'Z', 'a', '0 new']);
+    store.movePlaylist('0 new', 0);
+    store.delete(store.named('Z')!);
+    store.reload();
+    expect(names(), ['0 new', 'b', 'a']);
   });
 
   test('drags one or several songs to a new place', () {

@@ -21,7 +21,7 @@ class AppModel {
   final PlaylistStore playlists;
   final PlayerController player;
   final Loudness loudness;
-  final importer = PlaylistImport();
+  final importer = YoutubeImport();
   final File _settings;
 
   final ValueNotifier<SortBy> sort = ValueNotifier(SortBy.title);
@@ -121,12 +121,21 @@ class AppModel {
     if (claim != _claimed) platform.claimMediaKeys(_claimed = claim);
   }
 
-  Future<void> importPlaylist(String link, bool makePlaylist) async {
+  Future<void> importFromYoutube(
+    String link, {
+    required bool wholePlaylist,
+    required bool makePlaylist,
+  }) async {
     final root = library.root;
     if (root == null || importer.running) return;
     Set<String> have() => {for (final s in library.songs) ?youtubeIdOf(s.path)};
     await library.refresh(); // Files may have been added since the last look.
-    final finished = await importer.run(link, root, have());
+    final finished = await importer.run(
+      link,
+      root,
+      have(),
+      wholePlaylist: wholePlaylist,
+    );
     if (library.root != root) return;
     await library.refresh();
     player.libraryChanged();
@@ -222,6 +231,19 @@ class AppModel {
       say('Couldn\'t save the playlist: ${e.osError?.message ?? e.message}');
       return false;
     }
+  }
+
+  void addToPlaylist(Playlist p, List<Song> songs) {
+    var added = 0;
+    if (!tryEdit(() => added = playlists.add(p, songs))) return;
+    final there = songs.length - added;
+    String n(int n) => n == 1 ? '1 song' : '$n songs';
+    say(switch ((added, there)) {
+      (_, 0) => 'Added ${n(added)} to ${p.name}',
+      (0, 1) => 'Already in ${p.name}',
+      (0, _) => 'All ${n(there)} are already in ${p.name}',
+      _ => 'Added ${n(added)} to ${p.name}, $there already there',
+    });
   }
 
   void say(String message) {

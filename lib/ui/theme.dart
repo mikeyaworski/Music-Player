@@ -17,6 +17,8 @@ abstract final class Grays {
   static const panel = Color(0xFF1B1B1D);
   static const hover = Color(0xFF29292C);
   static const raised = Color(0xFF323236);
+  static const selected = Color(0xFF45454C);
+  static const selectedHover = Color(0xFF51515A);
   static const line = Color(0xFF3E3E43);
   static const faint = Color(0xFFA9A9B0);
   static const text = Color(0xFFF4F4F5);

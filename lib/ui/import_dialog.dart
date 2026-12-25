@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
+import '../core/importer.dart';
 import 'dialogs.dart';
 import 'theme.dart';
 
@@ -15,7 +16,16 @@ class _ImportDialog extends StatefulWidget {
 
 class _ImportDialogState extends State<_ImportDialog> {
   final _link = TextEditingController();
-  bool _makePlaylist = true;
+  bool _makePlaylist = true, _wholePlaylist = false;
+
+  /// Null until the field holds a usable link.
+  YoutubeLink? get _target {
+    try {
+      return YoutubeLink(_link.text);
+    } on ImportProblem {
+      return null;
+    }
+  }
 
   @override
   void dispose() {
@@ -27,11 +37,19 @@ class _ImportDialogState extends State<_ImportDialog> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context), job = app.importer;
     final text = Theme.of(context).textTheme;
-    void start() => app.importPlaylist(_link.text, _makePlaylist);
+    final target = _target;
+    final both = target?.video != null && target?.playlist != null;
+    final playlist =
+        target?.playlist != null && (target?.video == null || _wholePlaylist);
+    void start() => app.importFromYoutube(
+      _link.text,
+      wholePlaylist: _wholePlaylist,
+      makePlaylist: _makePlaylist,
+    );
     return ListenableBuilder(
       listenable: job,
       builder: (context, _) => AlertDialog(
-        title: const Text('Import a YouTube playlist'),
+        title: const Text('Import from YouTube'),
         content: SizedBox(
           width: 460,
           child: Column(
@@ -65,27 +83,39 @@ class _ImportDialogState extends State<_ImportDialog> {
                       controller: _link,
                       autofocus: true,
                       decoration: InputDecoration(
-                        labelText: 'Playlist link',
-                        hintText: 'https://www.youtube.com/playlist?list=…',
+                        labelText: 'Video or playlist link',
+                        hintText: 'https://www.youtube.com/…',
                         errorText: job.problem,
                         errorMaxLines: 4,
                       ),
+                      onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => start(),
                     ),
                     const SizedBox(height: 12),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Create a playlist too'),
-                      subtitle: const Text(
-                        'With the same name and order as on YouTube.',
+                    if (both)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Import the whole playlist'),
+                        subtitle: const Text(
+                          'This link is to one video in a playlist.',
+                        ),
+                        value: _wholePlaylist,
+                        onChanged: (v) => setState(() => _wholePlaylist = v),
                       ),
-                      value: _makePlaylist,
-                      onChanged: (v) => setState(() => _makePlaylist = v),
-                    ),
+                    if (playlist)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Create a playlist too'),
+                        subtitle: const Text(
+                          'With the same name and order as on YouTube.',
+                        ),
+                        value: _makePlaylist,
+                        onChanged: (v) => setState(() => _makePlaylist = v),
+                      ),
                     const SizedBox(height: 8),
                     Text(
-                      'yt-dlp downloads the songs as M4A into your music '
-                      'folder. Songs you already have are skipped.',
+                      'yt-dlp downloads songs as M4A into your music folder. '
+                      'Songs you already have are skipped.',
                       style: text.bodyMedium!.copyWith(color: Grays.faint),
                     ),
                     if (job.failures.isNotEmpty) ...[

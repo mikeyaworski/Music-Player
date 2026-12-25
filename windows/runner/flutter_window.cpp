@@ -66,6 +66,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::SetUpChannel() {
   media_controls_ = std::make_unique<MediaControls>(GetHandle());
+  taskbar_buttons_ = std::make_unique<TaskbarButtons>(GetHandle());
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "music_player/windows",
       &flutter::StandardMethodCodec::GetInstance());
@@ -92,6 +93,8 @@ void FlutterWindow::SetUpChannel() {
                                 ToWide(Get<std::string>(*args, "artist")),
                                 ToWide(Get<std::string>(*args, "album")),
                                 Get<bool>(*args, "playing"));
+        taskbar_buttons_->Update(!Get<std::string>(*args, "title").empty(),
+                                 Get<bool>(*args, "playing"));
       }
       result->Success();
     } else if (call.method_name() == "claimKeys") {
@@ -104,9 +107,17 @@ void FlutterWindow::SetUpChannel() {
   });
 }
 
+void FlutterWindow::SendButton(const char* name) {
+  if (!channel_) return;
+  channel_->InvokeMethod(
+      "button",
+      std::make_unique<flutter::EncodableValue>(std::string(name)));
+}
+
 void FlutterWindow::OnDestroy() {
   channel_ = nullptr;
   media_controls_ = nullptr;
+  taskbar_buttons_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -128,27 +139,27 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (taskbar_buttons_) {
+    if (auto button = taskbar_buttons_->Handle(message, wparam)) {
+      SendButton(*button == TaskbarButtons::kPlayPause ? "toggle"
+                 : *button == TaskbarButtons::kNext    ? "next"
+                                                       : "previous");
+      return 0;
+    }
+  }
+
   switch (message) {
     case WM_HOTKEY:
-      if (channel_) {
-        const char* name = wparam == MediaControls::kPlayPauseKey ? "toggle"
-                           : wparam == MediaControls::kNextKey    ? "next"
-                                                                  : "previous";
-        channel_->InvokeMethod("button", std::make_unique<flutter::EncodableValue>(
-                                             std::string(name)));
-      }
+      SendButton(wparam == MediaControls::kPlayPauseKey ? "toggle"
+                 : wparam == MediaControls::kNextKey    ? "next"
+                                                        : "previous");
       return 0;
-    case MediaControls::kButtonMessage:
-      if (channel_) {
-        static constexpr const char* kNames[] = {"play", "pause", "next",
-                                                 "previous"};
-        if (wparam < 4) {
-          channel_->InvokeMethod("button",
-                                 std::make_unique<flutter::EncodableValue>(
-                                     std::string(kNames[wparam])));
-        }
-      }
+    case MediaControls::kButtonMessage: {
+      static constexpr const char* kNames[] = {"play", "pause", "next",
+                                               "previous"};
+      if (wparam < 4) SendButton(kNames[wparam]);
       return 0;
+    }
     case WM_GETMINMAXINFO: {
       double scale = ::GetDpiForWindow(hwnd) / 96.0;
       auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
