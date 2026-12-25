@@ -439,6 +439,13 @@ void main() {
     await t.tap(wholeList);
     await t.pumpAndSettle();
     expect(find.text('Create a playlist too'), findsOneWidget);
+    app.importer.log.addAll([
+      '[youtube] dQw4w9WgXcQ: Downloading webpage',
+      ' 42.0% of 3.10MiB at 5.21MiB/s',
+    ]);
+    await t.tap(find.text('Create a playlist too'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('42.0%'), findsOneWidget);
     await shot(t, 'import');
     await finish(t);
   });

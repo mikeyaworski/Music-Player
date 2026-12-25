@@ -113,21 +113,54 @@ class VideoTags {
     );
   }
 
-  /// Drops notes such as "(Official Video)", but keeps "(Live)" or "(Remix)",
-  /// which say which version it is.
+  // Words that are about the video rather than the song. The second group
+  // only counts next to one of the first: "(Full HD Version)" goes, but
+  // "(Full Version)" stays.
+  static const _videoWord =
+      r'(?:officiall?|oficial|officiel|v[ií]deo\s?clip|v[ií]deos?|clip|audio|'
+      r'lyrics?|letras?|paroles|visuali[sz]er|visuals?|m/?v|hd|hq|uhd|[48]k|'
+      r'\d{3,4}p|60\s?fps)';
+  static const _fillerWord =
+      r'(?:the|a|with|w/|and|&|\+|in|on|by|full|music|original|high|quality|'
+      r'only|color|colour|coded|screen|version|remaster(?:ed)?|upgrade|new)';
+  static final _note = RegExp(
+    '^(?=.*(?<![\\w])$_videoWord(?![\\w]))'
+    '(?:(?:$_videoWord|$_fillerWord)(?:[\\s,.:/-]+|\$))+\$',
+    caseSensitive: false,
+  );
+  static final _endPhrase = RegExp(
+    r'\s+(?:(?:the\s+)?officiall?\s+(?:(?:music|lyrics?|hd|hq|4k)\s+)*'
+    r'(?:video(?:\s?clip)?|audio|visuali[sz]er|clip|m/?v)|'
+    r'(?:music|lyrics?)\s+video|with\s+lyrics|hd|hq|4k|m/v)$',
+    caseSensitive: false,
+  );
+
+  /// Keeps only what is about the song: drops notes such as "(Lyric Video)" or
+  /// "| Official Audio", but not "(Live)" or "(Remix)", which say which version
+  /// it is.
   static String cleanTitle(String s) {
-    final noise = RegExp(
-      r'\s*[(\[]\s*(?:the\s+)?(?:official\s*)?'
-      r'(?:(?:music|lyrics?|hd|hq|4k)\s*)*'
-      r'(?:video|audio|visuali[sz]er|lyrics?|clip|hd|hq|4k|official)'
-      r'(?:\s*(?:video|hd|hq|4k))*\s*[)\]]',
-      caseSensitive: false,
+    bool isNote(String part) => _note.hasMatch(part.trim());
+    var t = s.replaceAllMapped(
+      RegExp(r'\s*[(\[{【（]([^()\[\]{}【】（）]*)[)\]}】）]'),
+      (m) => m[1]!.trim().isEmpty || isNote(m[1]!) ? '' : m[0]!,
     );
-    final cleaned = s
-        .replaceAll(noise, '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    return cleaned.isEmpty ? s : cleaned;
+    t = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+    for (var before = ''; before != t;) {
+      before = t;
+      final end = RegExp(r'^(.*\S)\s*(\||//|•|\s[-–—])\s*(\S[^|•]*)$')
+          .firstMatch(t);
+      if (end != null && isNote(end[3]!)) {
+        // "Artist - Video" may well be a song of that name.
+        final maybeSong =
+            RegExp(r'[-–—]').hasMatch(end[2]!) &&
+            !end[3]!.trim().contains(' ') &&
+            !RegExp(r'\s[-–—]\s').hasMatch(end[1]!);
+        if (!maybeSong) t = end[1]!.trim();
+      }
+      final cut = t.replaceFirst(_endPhrase, '').trim();
+      if (!RegExp(r'(?:^|[-–—|])$').hasMatch(cut)) t = cut;
+    }
+    return t.isEmpty ? s : t;
   }
 
   /// Without characters that Windows or Android don't allow in names.
@@ -170,11 +203,26 @@ class YoutubeImport extends ChangeNotifier {
   int done = 0, total = 0;
   double fraction = 0;
   final List<String> failures = [];
+
+  /// What yt-dlp and ffmpeg say, newest last.
+  final List<String> log = [];
+  bool _progressLine = false;
   int added = 0, alreadyHere = 0;
 
   /// YouTube IDs in playlist order.
   List<String> ids = const [];
   Process? _process;
+
+  /// Consecutive [progress] lines take each other's place.
+  void _log(String line, {bool progress = false}) {
+    line = line.trimRight();
+    if (line.isEmpty) return;
+    if (progress && _progressLine && log.isNotEmpty) log.removeLast();
+    _progressLine = progress;
+    log.add(line);
+    if (log.length > 2000) log.removeRange(0, 500);
+    notifyListeners();
+  }
 
   double get progress => total == 0 ? 0 : (done + fraction) / total;
 
@@ -192,6 +240,7 @@ class YoutubeImport extends ChangeNotifier {
     _cancelled = false;
     problem = null;
     failures.clear();
+    log.clear();
     playlistName = '';
     ids = const [];
     done = total = added = alreadyHere = 0;
@@ -258,14 +307,21 @@ class YoutubeImport extends ChangeNotifier {
     String playlist,
     Directory temp,
   ) async {
-    final listing = await _run('yt-dlp', [
-      '--ignore-config', '--flat-playlist', '--dump-single-json', //
-      '--no-warnings', '--encoding', 'utf-8', '--',
-      'https://www.youtube.com/playlist?list=$playlist',
-    ], temp);
+    var json = '';
+    final listing = await _run(
+      'yt-dlp',
+      [
+        '--ignore-config', '--flat-playlist', '--dump-single-json', //
+        '--no-quiet', '--encoding', 'utf-8', '--',
+        'https://www.youtube.com/playlist?list=$playlist',
+      ],
+      temp,
+      // The answer is a single line in between the messages.
+      onLine: (line) => line.startsWith('{') ? json = line : _log(line),
+    );
     if (_cancelled) return const [];
     if (listing.code != 0) throw ImportProblem(_reason(listing.errors));
-    final list = jsonDecode(listing.output) as Map<String, dynamic>;
+    final list = jsonDecode(json) as Map<String, dynamic>;
     playlistName = '${list['title'] ?? ''}'.trim();
     final entries = [
       for (final e in list['entries'] as List)
@@ -284,22 +340,22 @@ class YoutubeImport extends ChangeNotifier {
     final got = await _run(
       'yt-dlp',
       [
-        '--ignore-config', '--no-playlist', '--no-warnings', //
+        '--ignore-config', '--no-playlist', //
         // AAC plays on every device, and YouTube has it ready-made, so there
         // is normally no conversion and no loss of quality.
         '-f', 'bestaudio[ext=m4a]/bestaudio', '-x', '--audio-format', 'm4a',
         '--write-info-json', '--no-mtime', '--encoding', 'utf-8',
         '--newline', '--progress', '--progress-template',
-        'download:%(progress._percent_str)s',
+        'download:%(progress._percent_str)s of '
+            '%(progress._total_bytes_str)s at %(progress._speed_str)s',
         '-o', '%(id)s.%(ext)s', '--',
         'https://www.youtube.com/watch?v=$id',
       ],
       temp,
       onLine: (line) {
         final p = RegExp(r'^\s*([\d.]+)%').firstMatch(line);
-        if (p == null) return;
-        fraction = double.parse(p.group(1)!) / 100;
-        notifyListeners();
+        if (p != null) fraction = double.parse(p.group(1)!) / 100;
+        _log(line, progress: p != null);
       },
     );
     final audio = File('${temp.path}/$id.m4a');
@@ -324,6 +380,7 @@ class YoutubeImport extends ChangeNotifier {
     final part = File(joinPath(folder, '.syncthing.player-$id.tmp'));
     tagged.copySync(part.path);
     part.renameSync(joinPath(folder, tags.fileName));
+    _log('Saved as ${tags.fileName}');
     for (final f in [audio, info, tagged]) {
       f.deleteSync();
     }
@@ -332,6 +389,7 @@ class YoutubeImport extends ChangeNotifier {
   Future<void> _need(String tool, List<String> args, Directory dir) async {
     try {
       final r = await _run(tool, args, dir);
+      if (r.code == 0) _log('$tool: ${r.output.split('\n').first}');
       if (r.code == 0 || _cancelled) return;
     } on ProcessException {
       // Reported below.
@@ -364,7 +422,10 @@ class YoutubeImport extends ChangeNotifier {
             .transform(decoder)
             .transform(const LineSplitter())
             .forEach(onLine),
-      p.stderr.transform(decoder).forEach(errors.write),
+      p.stderr.transform(decoder).transform(const LineSplitter()).forEach((l) {
+        errors.writeln(l);
+        _log(l);
+      }),
     ]);
     return (code: await p.exitCode, output: '$output', errors: '$errors');
   }

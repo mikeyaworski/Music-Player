@@ -69,6 +69,27 @@ void main() {
           'Song (Acoustic Video Game Remix)',
         ),
         ('(Audio)', '(Audio)'),
+        ('A - Song (lyric video)', 'A - Song'),
+        ('A - Song (Official Lyric Video) [HD]', 'A - Song'),
+        ('A - Song [Official 4K Music Video]', 'A - Song'),
+        ('A - Song (Lyrics / Lyric Video)', 'A - Song'),
+        ('A - Song (Official Video - 4K Remaster)', 'A - Song'),
+        ('A - Song (Visualizer) (feat. B)', 'A - Song (feat. B)'),
+        ('A - Song 【Official MV】', 'A - Song'),
+        ('A - Song | Official Audio', 'A - Song'),
+        ('A - Song - Official Lyric Video', 'A - Song'),
+        ('A - Song - Lyrics', 'A - Song'),
+        ('A - Song Official Music Video HD', 'A - Song'),
+        ('A - Song (Vídeo Oficial)', 'A - Song'),
+        ('A - Song M/V', 'A - Song'),
+        // All of these are about the song.
+        ('India.Arie - Video', 'India.Arie - Video'),
+        ('A - Video Killed the Radio Star', 'A - Video Killed the Radio Star'),
+        ('A - Song (Full Version)', 'A - Song (Full Version)'),
+        ('A - Song (Official Remix)', 'A - Song (Official Remix)'),
+        ('A - Song (Live) - Remastered', 'A - Song (Live) - Remastered'),
+        ('A - Song (Original Mix)', 'A - Song (Original Mix)'),
+        ('A - Music (With You)', 'A - Music (With You)'),
       ]) {
         expect(VideoTags.cleanTitle(from), to);
       }
@@ -95,6 +116,9 @@ void main() {
       printOnFailure('${job.problem} ${job.failures}');
       expect(ok, isTrue);
       expect(job.added, greaterThan(0));
+      expect(job.log.join('\n'), contains('[download] Destination'));
+      // ignore: avoid_print
+      print(job.log.join('\n'));
       final files = dir.listSync().whereType<File>().toList();
       for (final f in files) {
         final t = readTags(f);

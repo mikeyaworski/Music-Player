@@ -49,9 +49,10 @@ class _ImportDialogState extends State<_ImportDialog> {
     return ListenableBuilder(
       listenable: job,
       builder: (context, _) => AlertDialog(
+        scrollable: true, // For small windows.
         title: const Text('Import from YouTube'),
         content: SizedBox(
-          width: 460,
+          width: 600,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -77,6 +78,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                                 '${job.alreadyHere > 0 ? ', ${job.alreadyHere} already in your library' : ''}',
                       style: text.bodyMedium!.copyWith(color: Grays.faint),
                     ),
+                    _Log(job.log),
                   ]
                 : [
                     TextField(
@@ -137,6 +139,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                         ),
                       ),
                     ],
+                    if (job.log.isNotEmpty) _Log(job.log),
                   ],
           ),
         ),
@@ -153,4 +156,36 @@ class _ImportDialogState extends State<_ImportDialog> {
       ),
     );
   }
+}
+
+/// The output of yt-dlp. Follows the newest line until scrolled up.
+class _Log extends StatelessWidget {
+  final List<String> lines;
+  const _Log(this.lines);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 200,
+    margin: const EdgeInsets.only(top: 16),
+    decoration: BoxDecoration(
+      color: Grays.window,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: SelectionArea(
+      child: ListView.builder(
+        reverse: true,
+        padding: const EdgeInsets.all(12),
+        itemCount: lines.length,
+        itemBuilder: (_, i) => Text(
+          lines[lines.length - 1 - i],
+          style: const TextStyle(
+            fontFamily: 'Consolas',
+            fontSize: 12,
+            height: 1.45,
+            color: Grays.faint,
+          ),
+        ),
+      ),
+    ),
+  );
 }
