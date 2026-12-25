@@ -216,6 +216,9 @@ class YoutubeImport extends ChangeNotifier {
   List<String> ids = const [];
   Process? _process;
 
+  /// Tests put stand-ins for yt-dlp and ffmpeg here.
+  var startProcess = Process.start;
+
   /// Consecutive [progress] lines take each other's place.
   void _log(String line, {bool progress = false}) {
     line = line.trimRight();
@@ -410,12 +413,12 @@ class YoutubeImport extends ChangeNotifier {
     Directory dir, {
     void Function(String line)? onLine,
   }) async {
-    final p = _process = await Process.start(
+    final p = _process = await startProcess(
       tool,
       args,
       workingDirectory: dir.path,
     );
-    if (_cancelled) cancel();
+    if (_cancelled) _kill();
     const decoder = Utf8Decoder(allowMalformed: true);
     final output = StringBuffer(), errors = StringBuffer();
     await Future.wait([
@@ -431,7 +434,9 @@ class YoutubeImport extends ChangeNotifier {
         _log(l);
       }),
     ]);
-    return (code: await p.exitCode, output: '$output', errors: '$errors');
+    final code = await p.exitCode;
+    _process = null; // Windows may give its number to another program.
+    return (code: code, output: '$output', errors: '$errors');
   }
 
   static String _reason(String errors) {
@@ -441,11 +446,16 @@ class YoutubeImport extends ChangeNotifier {
   }
 
   void cancel() {
+    if (_cancelled || !running) return;
     _cancelled = true;
     status = 'Stopping…';
+    _kill();
+    notifyListeners();
+  }
+
+  void _kill() {
     final pid = _process?.pid;
     // yt-dlp starts helper processes; /T ends those as well.
     if (pid != null) Process.run('taskkill', ['/PID', '$pid', '/T', '/F']);
-    notifyListeners();
   }
 }
