@@ -108,6 +108,15 @@ final class Player {
     sendPosition()
   }
 
+  /// Unloads the songs, which also clears Control Center.
+  func stop() {
+    halt()
+    current = nil
+    next = nil
+    playing = false
+    sendPlaying()
+  }
+
   func seek(ms: Int) {
     guard let current else { return }
     let at = clamp(Int(current.first + current.frame(ms)))

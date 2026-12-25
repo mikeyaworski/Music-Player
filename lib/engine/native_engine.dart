@@ -51,6 +51,8 @@ class NativeEngine extends AudioEngine {
   @override
   void pause() => _send('pause');
   @override
+  void stop() => _send('stop');
+  @override
   void seek(int ms) => _send('seek', ms);
   @override
   void setGain(double db) => _send('setGain', db);

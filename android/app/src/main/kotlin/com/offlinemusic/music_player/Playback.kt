@@ -86,6 +86,12 @@ object Playback {
                 }
                 "play" -> exo.play()
                 "pause" -> exo.pause()
+                "stop" -> {
+                    // Without a song, the notification goes away too.
+                    exo.pause()
+                    exo.stop()
+                    exo.clearMediaItems()
+                }
                 "seek" -> {
                     exo.seekTo((call.arguments as Number).toLong())
                     sendPosition()

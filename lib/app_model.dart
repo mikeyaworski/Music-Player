@@ -466,15 +466,33 @@ class AppModel {
     );
   }
 
-  void say(String message) {
+  /// Leaves no song active at all. Only offered while nothing plays, so that
+  /// the music can't be stopped by accident.
+  void clearPlayer() {
+    say('Player cleared', undo: player.clear());
+    // Once there is a song again, the message would only cover the player.
+    void close() {
+      if (!player.hasSong && player.queue.queued.isEmpty) return;
+      player.removeListener(close);
+      messenger.currentState?.hideCurrentSnackBar();
+    }
+
+    player.addListener(close);
+  }
+
+  void say(String message, {VoidCallback? undo}) {
     messenger.currentState
       ?..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(message),
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 3),
+          duration: Duration(seconds: undo == null ? 3 : 6),
+          persist: false,
           width: 360,
+          action: undo == null
+              ? null
+              : SnackBarAction(label: 'Undo', onPressed: undo),
         ),
       );
   }

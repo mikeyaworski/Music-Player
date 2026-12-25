@@ -61,6 +61,17 @@ class PlayQueue {
   void moveQueued(int from, int to) =>
       _queued.insert(to, _queued.removeAt(from));
   void clearQueued() => _queued.clear();
+
+  /// Leaves nothing to play. Shuffle and repeat stay as they are.
+  void clear() {
+    _context = [];
+    _order = [];
+    _pos = -1;
+    _queued.clear();
+    current = null;
+    _currentWasQueued = false;
+  }
+
   void removeUpNext(int i) => _order.removeAt(_pos + 1 + i);
   void moveUpNext(int from, int to) =>
       _order.insert(_pos + 1 + to, _order.removeAt(_pos + 1 + from));
@@ -134,7 +145,7 @@ class PlayQueue {
     'context': _context,
     'order': _order,
     'pos': _pos,
-    'queued': _queued,
+    'queued': [..._queued],
     'current': current,
     'currentWasQueued': _currentWasQueued,
     'shuffle': shuffle,

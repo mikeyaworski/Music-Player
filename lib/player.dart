@@ -160,6 +160,28 @@ class PlayerController extends ChangeNotifier {
     _start();
   }
 
+  /// Stops, and forgets the song and everything that would come after it.
+  /// Returns a function that brings it all back, paused, unless something else
+  /// was started or queued since.
+  VoidCallback clear() {
+    final before = queue.toJson();
+    final at = position.value;
+    engine.stop();
+    queue.clear();
+    _loaded = _preloaded = null;
+    _failures = 0;
+    durationMs = 0;
+    _finish();
+    save();
+    return () {
+      if (hasSong || queue.queued.isNotEmpty) return;
+      queue.restore(before);
+      _start(play: false, startMs: at);
+      notifyListeners();
+      _saveSoon();
+    };
+  }
+
   /// Call when the library has the new title, artist or album of a song.
   void retagged(String path) {
     final song = current;

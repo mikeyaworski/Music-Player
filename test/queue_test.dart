@@ -96,6 +96,25 @@ void main() {
     }
   });
 
+  test('clearing leaves nothing to play, also after a restart', () {
+    q.playFrom(['a', 'b'], 0);
+    q.setShuffle(true);
+    q.repeat = LoopMode.all;
+    q.addToQueue(['x']);
+    q.clear();
+    final copy = PlayQueue()
+      ..restore(jsonDecode(jsonEncode(q)) as Map<String, dynamic>);
+    for (final each in [q, copy]) {
+      expect(each.current, isNull);
+      expect(each.queued, isEmpty);
+      expect(each.upNextCount, 0);
+      expect(each.advance(), isNull);
+      expect(each.previous(), isNull);
+      expect(each.shuffle, isTrue);
+      expect(each.repeat, LoopMode.all);
+    }
+  });
+
   test('survives a restart', () {
     q.playFrom(['a', 'b', 'c'], 0);
     q.setShuffle(true);

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../core/play_queue.dart';
+import '../core/song.dart';
 import '../platform.dart' as platform;
 import '../player.dart';
 import 'dialogs.dart';
@@ -26,7 +27,7 @@ class PlayerBar extends StatelessWidget {
         if (player.current == null && player.queue.queued.isEmpty) {
           return const SizedBox.shrink();
         }
-        return wide ? _wide(context, app) : _narrow(context, player);
+        return wide ? _wide(context, app) : _narrow(context, app);
       },
     );
   }
@@ -48,7 +49,7 @@ class PlayerBar extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerRight,
             child: SizedBox(
-              width: 160,
+              width: 200,
               child: ValueListenableBuilder(
                 valueListenable: app.volume,
                 builder: (_, volume, _) => Row(
@@ -74,6 +75,19 @@ class PlayerBar extends StatelessWidget {
                         semantic: (v) => 'Volume ${v.round()}%',
                       ),
                     ),
+                    // Keeps its place, so that the slider stays put.
+                    Visibility(
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      visible: !app.player.playing,
+                      child: IconButton(
+                        tooltip: 'Clear player',
+                        iconSize: 20,
+                        onPressed: app.clearPlayer,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -84,8 +98,23 @@ class PlayerBar extends StatelessWidget {
     ),
   );
 
-  /// A floating card on phones; tapping it opens the full controls.
-  Widget _narrow(BuildContext context, PlayerController player) => Padding(
+  /// A floating card on phones; tapping it opens the full controls, and
+  /// swiping it down while paused clears the player.
+  Widget _narrow(BuildContext context, AppModel app) => Dismissible(
+    key: const ValueKey('player'),
+    direction: app.player.playing
+        ? DismissDirection.none
+        : DismissDirection.down,
+    resizeDuration: null,
+    onDismissed: (_) => app.clearPlayer(),
+    // The key keeps the button's ripple going when the direction changes.
+    child: KeyedSubtree(
+      key: GlobalObjectKey(app.player),
+      child: _card(context, app.player),
+    ),
+  );
+
+  Widget _card(BuildContext context, PlayerController player) => Padding(
     padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
     child: Material(
       color: Grays.raised,
@@ -154,6 +183,10 @@ class PlayerBar extends StatelessWidget {
                   _Title(
                     player,
                     large: true,
+                    onClear: () {
+                      Navigator.pop(context);
+                      AppScope.of(context).clearPlayer();
+                    },
                     onSearch: (query) {
                       Navigator.pop(context);
                       onSearch(query);
@@ -180,7 +213,19 @@ class _Title extends StatelessWidget {
 
   /// Left out where a tap on the artist should do the same as next to it.
   final void Function(String query)? onSearch;
-  const _Title(this.player, {this.large = false, this.onSearch});
+
+  /// Clears the player, where that takes more than just doing so.
+  final VoidCallback? onClear;
+  const _Title(this.player, {this.large = false, this.onSearch, this.onClear});
+
+  void _menu(BuildContext context, Offset at, Song song) => showPlayerMenu(
+    context,
+    at,
+    song,
+    onClear: player.playing
+        ? null
+        : onClear ?? AppScope.of(context).clearPlayer,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -216,10 +261,10 @@ class _Title extends StatelessWidget {
     if (song == null) return title;
     final area = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onSecondaryTapUp: (d) => showSongMenu(context, d.globalPosition, song),
+      onSecondaryTapUp: (d) => _menu(context, d.globalPosition, song),
       // Touch and hold is a phone's right-click.
       onLongPressStart: platform.isPhone
-          ? (d) => showSongMenu(context, d.globalPosition, song)
+          ? (d) => _menu(context, d.globalPosition, song)
           : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),

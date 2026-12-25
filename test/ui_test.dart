@@ -35,6 +35,8 @@ class FakeEngine extends AudioEngine {
   @override
   void pause() => onEvent(PlayingChanged(false));
   @override
+  void stop() => onEvent(PlayingChanged(false));
+  @override
   void seek(int ms) {}
   @override
   void setGain(double db) {}
@@ -183,6 +185,116 @@ void main() {
     await shot(t, 'songs');
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     expect(app.player.playing, isFalse);
+    await finish(t);
+  });
+
+  testWidgets('clears the player, and can undo it', (t) async {
+    await start(t);
+    await play(t, 'Two');
+    app.player.addToQueue([app.library.find('One.mp3')!]);
+    app.player.position.value = 700;
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 4)); // The message about the queue.
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Clear player').hitTestable(), findsNothing);
+    await shot(t, 'clear_playing');
+    app.player.pause();
+    await t.pumpAndSettle();
+    await shot(t, 'clear_before');
+    await t.tap(find.byTooltip('Clear player'));
+    await t.pumpAndSettle();
+    expect(app.player.hasSong, isFalse);
+    expect(app.player.playing, isFalse);
+    expect(app.player.queue.queued, isEmpty);
+    expect(find.byTooltip('Clear player'), findsNothing);
+    expect(find.text('Two'), findsOneWidget); // Only in the list.
+    await shot(t, 'clear_after');
+    final again = PlayerController(
+      FakeEngine(),
+      app.library,
+      '${dir.path}/.data',
+    )..restore();
+    expect(again.hasSong, isFalse);
+
+    await t.tap(find.text('Undo'));
+    await t.pumpAndSettle();
+    expect(app.player.current!.path, 'Two.mp3');
+    expect(app.player.playing, isFalse);
+    expect(app.player.position.value, 700);
+    expect(app.player.queue.queued, ['One.mp3']);
+
+    // Undo leaves alone what was started since.
+    final undo = app.player.clear();
+    await play(t, 'Three');
+    undo();
+    expect(app.player.current!.path, 'Three.mp3');
+    await finish(t);
+  });
+
+  testWidgets('a phone clears the player from the menu or by swiping', (
+    t,
+  ) async {
+    platform.isPhone = true;
+    addTearDown(() => platform.isPhone = false);
+    await start(t, size: const Size(390, 800));
+    final bar = find.byType(PlayerBar);
+    final title = find.descendant(of: bar, matching: find.text('Two'));
+    Future<void> playTwo() async {
+      await t.tap(find.text('Two').first);
+      await t.pumpAndSettle();
+      expect(title, findsOneWidget);
+    }
+
+    await playTwo();
+    await t.drag(title, const Offset(0, 60)); // Not while it plays.
+    await t.pumpAndSettle();
+    expect(app.player.hasSong, isTrue);
+    await t.longPress(title);
+    await t.pumpAndSettle();
+    expect(find.text('Play next'), findsOneWidget);
+    expect(find.text('Clear player'), findsNothing);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byTooltip('Pause'));
+    await t.pumpAndSettle();
+    await shot(t, 'phone_clear_before');
+    await t.drag(title, const Offset(0, 25)); // Not far enough.
+    await t.pumpAndSettle();
+    expect(app.player.hasSong, isTrue);
+    final swipe = await t.startGesture(t.getCenter(title));
+    for (var i = 0; i < 6; i++) {
+      await swipe.moveBy(const Offset(0, 10));
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    await shot(t, 'phone_clear_swipe');
+    await swipe.up();
+    await t.pumpAndSettle();
+    expect(app.player.hasSong, isFalse);
+    expect(title, findsNothing);
+    await shot(t, 'phone_clear_after');
+    await t.tap(find.text('Undo'));
+    await t.pumpAndSettle();
+    expect(title, findsOneWidget);
+
+    await t.longPress(title);
+    await t.pumpAndSettle();
+    await shot(t, 'phone_clear_menu');
+    await t.tap(find.text('Clear player'));
+    await t.pumpAndSettle();
+    expect(app.player.hasSong, isFalse);
+
+    await playTwo();
+    expect(find.text('Undo'), findsNothing); // It would cover the player.
+    app.player.pause();
+    await t.tap(title); // Opens the full player, which closes by itself.
+    await t.pumpAndSettle();
+    await t.longPress(find.text('Two').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Clear player'));
+    await t.pumpAndSettle();
+    expect(app.player.hasSong, isFalse);
+    expect(find.byType(BottomSheet), findsNothing);
     await finish(t);
   });
 

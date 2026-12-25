@@ -151,6 +151,7 @@ ThemeData buildTheme(Accent accent) {
     snackBarTheme: SnackBarThemeData(
       backgroundColor: Grays.raised,
       contentTextStyle: const TextStyle(color: Grays.text),
+      actionTextColor: scheme.primary,
       shape: rounded,
       behavior: SnackBarBehavior.floating,
     ),

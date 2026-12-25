@@ -167,6 +167,15 @@ class MpvEngine extends AudioEngine {
   void play() => _command(['set', 'pause', 'no']);
   @override
   void pause() => _command(['set', 'pause', 'yes']);
+
+  @override
+  void stop() {
+    _current = _next = null;
+    _movingOn = false;
+    _command(['stop']); // Empties mpv's playlist too.
+    _showNowPlaying();
+  }
+
   @override
   void seek(int ms) {
     _lastPosition = -1000;

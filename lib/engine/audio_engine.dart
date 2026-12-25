@@ -65,6 +65,9 @@ abstract class AudioEngine {
   void setNext(Track? track);
   void play();
   void pause();
+
+  /// Unloads the songs, so that the system no longer shows any either.
+  void stop();
   void seek(int ms);
 
   /// Changes the [Track.gainDb] of the song that is playing.

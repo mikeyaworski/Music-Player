@@ -22,6 +22,7 @@ final class Services {
       case "setVolume": player.setVolume(call.arguments as? Double ?? 100)
       case "play": player.play()
       case "pause": player.pause()
+      case "stop": player.stop()
       case "seek": player.seek(ms: call.arguments as? Int ?? 0)
       default: return result(FlutterMethodNotImplemented)
       }

@@ -153,12 +153,20 @@ Future<bool> showActions(
   return true;
 }
 
-/// The menu of a single song outside of a list.
-Future<void> showSongMenu(BuildContext context, Offset at, Song song) =>
-    showActions(context, at, [
-      ...songActions(context, [song]),
-      if (platform.canShowFolders) showInFolderAction(context, song),
-    ]);
+/// The menu of the song in the player. [onClear] is null while it plays.
+Future<void> showPlayerMenu(
+  BuildContext context,
+  Offset at,
+  Song song, {
+  required VoidCallback? onClear,
+}) => showActions(context, at, [
+  ...songActions(context, [song]),
+  if (platform.canShowFolders) showInFolderAction(context, song),
+  if (onClear != null) ...[
+    const PopupMenuDivider(),
+    PopupMenuItem(value: onClear, child: const Text('Clear player')),
+  ],
+]);
 
 /// Lets the user change the title, artist and album of [song].
 Future<void> editSong(BuildContext context, Song song) =>

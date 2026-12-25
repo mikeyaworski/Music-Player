@@ -14,6 +14,10 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
 - **Edit details** in a song's menu changes its title, artist and album in the
   file itself. The new file is checked before it replaces the old one, and the
   audio stays as it is.
+- **Clear player** leaves no song active, also after a restart. It empties the
+  queue too, and can be undone right after. It is there while the music is paused:
+  the ✕ next to the volume, or on a phone, swipe the bar at the bottom down or
+  touch and hold it.
 - **YouTube**: a song's menu can search for alternatives by its title and artist,
   and open the video it came from if the file name ends in the video's ID, as in
   `Artist - Title [video id].m4a`. Both open in the browser.
