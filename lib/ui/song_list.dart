@@ -466,7 +466,7 @@ class _SongListState extends State<SongList> {
               return LayoutBuilder(
                 builder: (context, size) {
                   final wide = size.maxWidth >= 640;
-                  final dates = widget.playlist != null && size.maxWidth >= 780;
+                  final dates = widget.playlist != null && size.maxWidth >= 812;
                   final extent = _extent = wide ? 46.0 : 60.0;
                   Widget row(BuildContext _, int i) =>
                       _row(context, i, wide, dates, playing);
@@ -684,7 +684,7 @@ Widget _columns({
     Expanded(flex: 3, child: album),
     if (added != null) ...[
       const SizedBox(width: 16),
-      SizedBox(width: 100, child: added),
+      SizedBox(width: 132, child: added),
     ],
     SizedBox(width: 44, child: Center(child: like)),
     SizedBox(
@@ -699,8 +699,9 @@ Widget _columns({
 );
 
 /// The same everywhere, whatever order a country has for dates.
-String _day(DateTime? time) =>
-    time?.toLocal().toIso8601String().substring(0, 10) ?? '';
+String _dayAndTime(DateTime? time) =>
+    time?.toLocal().toIso8601String().substring(0, 16).replaceFirst('T', ' ') ??
+    '';
 
 /// The titles of the columns. A click sorts by one.
 class _ColumnTitles extends StatelessWidget {
@@ -957,7 +958,7 @@ class _RowState extends State<_Row> {
                   title: title,
                   artist: links(album: false),
                   album: links(artist: false),
-                  added: w.dates ? cell(_day(w.row.added)) : null,
+                  added: w.dates ? cell(_dayAndTime(w.row.added)) : null,
                   like: song == null
                       ? const SizedBox.shrink()
                       : LikeButton(song, size: 18, compact: true),

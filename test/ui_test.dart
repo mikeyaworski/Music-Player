@@ -825,7 +825,7 @@ void main() {
 
   testWidgets('sorts a playlist by its columns without changing it', (t) async {
     await start(t);
-    app.playlists.now = () => DateTime.utc(2020, 5, 6, 12);
+    app.playlists.now = () => DateTime(2020, 5, 6, 17, 8);
     app.playlists.add(app.playlists.named('Morning')!, [
       app.library.find('One.mp3')!, // Its title is Café del Mar.
     ]);
@@ -842,7 +842,7 @@ void main() {
     final own = ['Two', 'Three', 'Four', 'Café del Mar'];
     final byTitle = ['Café del Mar', 'Four', 'Three', 'Two'];
     expect(shown(), own);
-    expect(find.text('2020-05-06'), findsOneWidget);
+    expect(find.text('2020-05-06 17:08'), findsOneWidget);
 
     Future<void> click(String column) async {
       await t.tap(find.text(column));
