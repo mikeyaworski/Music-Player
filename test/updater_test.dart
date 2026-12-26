@@ -39,6 +39,7 @@ void main() {
       final base = 'http://127.0.0.1:${server.port}';
       release = {
         'tag_name': 'v1.3.0',
+        'html_url': '$base/release',
         'assets': [
           {'name': 'other', 'size': 1, 'browser_download_url': '$base/other'},
           {
@@ -82,6 +83,7 @@ void main() {
       expect(await u.check(), null);
       expect((u.stage, u.latest), (UpdateStage.available, '1.3.0'));
       expect(asked, ['/latest']);
+      expect((u.page!.path, u.download!.path), ('/release', '/file'));
       expect(dir.listSync(), isEmpty);
 
       expect(await u.update(), null);
@@ -124,6 +126,16 @@ void main() {
       expect(u.stage, UpdateStage.available);
       expect(await u.update(), null);
       expect(u.stage, UpdateStage.installed);
+      u.dispose();
+    });
+
+    test('never links to somewhere else', () async {
+      final u = updater((_) async => true);
+      for (final page in ['https://example.com/x', 'javascript:x', '']) {
+        (release as Map)['html_url'] = page;
+        expect(await u.check(), null);
+        expect((u.stage, u.page), (UpdateStage.available, null));
+      }
       u.dispose();
     });
 

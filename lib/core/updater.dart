@@ -44,6 +44,9 @@ class Updater extends ChangeNotifier {
 
   /// The newer version, unless [stage] is none.
   String latest = '';
+
+  /// The web page of the newer version, and the file that [update] downloads.
+  Uri? page, download;
   double progress = 0;
   bool checking = false;
   _Release? _release;
@@ -82,6 +85,8 @@ class Updater extends ChangeNotifier {
         final newer = r != null && isNewer(r.version, version);
         _release = newer ? r : null;
         latest = newer ? r.version : '';
+        page = newer ? r.page : null;
+        download = newer ? r.url : null;
         stage = newer ? UpdateStage.available : UpdateStage.none;
       });
     } finally {
@@ -140,6 +145,10 @@ class Updater extends ChangeNotifier {
     return response;
   }
 
+  bool _isOurs(Uri uri) =>
+      uri.hasAuthority &&
+      (uri.origin == 'https://github.com' || uri.origin == feed.origin);
+
   Future<_Release?> _latest() async {
     final client = HttpClient();
     try {
@@ -156,12 +165,15 @@ class Updater extends ChangeNotifier {
               }
               when name == asset) {
             final uri = Uri.parse(url);
+            final page = Uri.parse('${j['html_url'] ?? ''}');
             // Nothing but the project's own files.
-            if (uri.origin != 'https://github.com' &&
-                uri.origin != feed.origin) {
-              throw const FormatException();
-            }
-            return _Release(tag.replaceFirst('v', ''), uri, size);
+            if (!_isOurs(uri)) throw const FormatException();
+            return _Release(
+              tag.replaceFirst('v', ''),
+              uri,
+              size,
+              _isOurs(page) ? page : null,
+            );
           }
         }
       }
@@ -226,7 +238,8 @@ class _Release {
   final String version;
   final Uri url;
   final int size;
-  _Release(this.version, this.url, this.size);
+  final Uri? page;
+  _Release(this.version, this.url, this.size, this.page);
 }
 
 /// Compares versions such as 1.10.0 and 1.9.2.

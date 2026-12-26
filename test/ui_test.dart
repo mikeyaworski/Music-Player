@@ -506,6 +506,10 @@ void main() {
     await t.pumpAndSettle();
     updater
       ..latest = '1.1.0'
+      ..page = Uri.parse('https://github.com/a/b/releases/tag/v1.1.0')
+      ..download = Uri.parse(
+        'https://github.com/a/b/releases/download/v1.1.0/music-player.zip',
+      )
       ..stage = UpdateStage.available
       ..setAutomatic(false);
     await t.tap(find.text('Songs').first);
@@ -514,6 +518,28 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('You have 1.0.0.'), findsOneWidget);
     await shot(t, 'update');
+    final opened = <Object?>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('music_player/windows'),
+      (call) async {
+        if (call.method == 'openLink') opened.add(call.arguments);
+        return true;
+      },
+    );
+    await t.tap(find.text('${updater.page}'));
+    expect(opened, ['https://github.com/a/b/releases/tag/v1.1.0']);
+    updater
+      ..stage = UpdateStage.downloading
+      ..progress = 0.4
+      ..notifyListeners();
+    await t.pump();
+    expect(find.text('Downloading from'), findsOneWidget);
+    expect(find.text('${updater.download}'), findsOneWidget);
+    await shot(t, 'update_downloading');
+    updater
+      ..stage = UpdateStage.available
+      ..notifyListeners();
+    await t.pump();
     await t.tap(find.text('Later'));
     await t.pumpAndSettle();
     expect(updater.stage, UpdateStage.available);
@@ -522,6 +548,7 @@ void main() {
     await t.tap(find.text('Settings…'));
     await t.pumpAndSettle();
     expect(find.text('Version 1.0.0. 1.1.0 is available.'), findsOneWidget);
+    expect(find.text('${updater.page}'), findsOneWidget);
     await shot(t, 'update_settings');
     await t.tap(find.text('Done'));
     await t.pumpAndSettle();

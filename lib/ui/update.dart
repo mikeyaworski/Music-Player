@@ -69,7 +69,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         return AlertDialog(
           title: Text('Version ${updater.latest}'),
           content: SizedBox(
-            width: 340,
+            width: 460,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -88,6 +88,23 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                     'There is a newer version. You have ${updater.version}.'
                         '${platform.isPhone ? ' Android closes the app to install it.' : ''}',
                 }),
+                if (updater.page case final page?) ...[
+                  const SizedBox(height: 16),
+                  Text('Release', style: _faint(context)),
+                  _Link(page),
+                ],
+                if (updater.download case final download?) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    installed
+                        ? 'Installed from'
+                        : downloading
+                        ? 'Downloading from'
+                        : 'Download',
+                    style: _faint(context),
+                  ),
+                  SelectableText('$download'),
+                ],
                 if (downloading) ...[
                   const SizedBox(height: 16),
                   LinearProgressIndicator(value: updater.progress),
@@ -116,6 +133,35 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           ],
         );
       },
+    );
+  }
+}
+
+TextStyle _faint(BuildContext context) =>
+    Theme.of(context).textTheme.bodySmall!
+        .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+/// An address that opens in the browser.
+class _Link extends StatelessWidget {
+  final Uri link;
+  const _Link(this.link);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Semantics(
+      link: true,
+      child: InkWell(
+        onTap: () => AppScope.of(context).openLink(link),
+        child: Text(
+          '$link',
+          style: TextStyle(
+            color: color,
+            decoration: TextDecoration.underline,
+            decorationColor: color,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -149,11 +195,17 @@ class _UpdateStatusState extends State<UpdateStatus> {
       return Row(
         children: [
           Expanded(
-            child: Text(
-              'Version ${u.version}. $news',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Version ${u.version}. $news',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                if (u.page case final page? when found) _Link(page),
+              ],
             ),
           ),
           TextButton(

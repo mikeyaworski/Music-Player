@@ -63,7 +63,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   timeline. Both can be turned off in Settings.
 - **Updates**: the app looks for a newer release on GitHub when it starts and
   twice a day, and shows a button if there is one. It only downloads and installs
-  it once you confirm. Looking for updates is the only thing the app does online
+  it once you confirm, and shows the links to the release and the file. Looking for updates is the only thing the app does online
   by itself, and can be turned off in Settings. On macOS the app has to be in the
   Applications folder for this, or another one that you can change.
 - **The importer** takes links to videos and playlists, several at a time if you like. It needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
