@@ -1413,6 +1413,7 @@ void main() {
   testWidgets('searches for a song to download, and imports it', (t) async {
     await start(t);
     var searches = 0;
+    var asked = '';
     app.importer.startProcess =
         (
           tool,
@@ -1423,7 +1424,10 @@ void main() {
           runInShell = false,
           mode = ProcessStartMode.normal,
         }) {
-          if (args.contains('--dump-single-json')) searches++;
+          if (args.contains('--dump-single-json')) {
+            searches++;
+            asked = args.last;
+          }
           return fakeYoutube(tool, args, workingDirectory: workingDirectory);
         };
     await t.tap(find.text('Download later'));
@@ -1454,6 +1458,40 @@ void main() {
     await t.tap(find.text('YouTube'));
     await t.pumpAndSettle();
     expect(searches, 2);
+
+    // The text can be changed. What was found for the old one is forgotten.
+    final field = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    expect(t.widget<TextField>(field).controller!.text, 'cafe del mar');
+    await t.enterText(field, 'cafe del mar studio');
+    await t.tap(find.byTooltip('Search'));
+    await t.pump();
+    await settle(t, () => shows('Café del Mar (Official Video)'));
+    expect((searches, asked), (3, 'ytsearch10:cafe del mar studio'));
+    await shot(t, 'search_changed');
+    // Switching over also searches for what is there now.
+    await t.enterText(field, 'mar');
+    await t.tap(find.text('YouTube Music'));
+    await t.pump();
+    await settle(t, () => shows('Björk & Friends · Late Nights'));
+    expect(searches, 4);
+    expect(asked, contains('q=mar#'));
+    // Enter searches too, but not for nothing.
+    await t.tap(find.text('YouTube'));
+    await t.pump();
+    await settle(t, () => shows('Café del Mar (Official Video)'));
+    expect((searches, asked), (5, 'ytsearch10:mar'));
+    await t.enterText(field, ' ');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pumpAndSettle();
+    expect(searches, 5);
+    await t.enterText(field, 'cafe');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pump();
+    await settle(t, () => shows('Café del Mar (Official Video)'));
+    expect((searches, asked), (6, 'ytsearch10:cafe'));
 
     // One that fails can be followed by another try.
     await t.tap(find.text('Import').last);

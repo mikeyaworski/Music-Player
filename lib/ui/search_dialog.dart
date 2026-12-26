@@ -45,6 +45,13 @@ class _SearchDialogState extends State<_SearchDialog> {
   late final AppModel _app = AppScope.of(context);
   late bool _music = _app.searchMusic;
 
+  /// What to search for. The user can change it, for example to leave out a
+  /// word that only brings up live versions.
+  late final _text = TextEditingController(text: widget.text);
+
+  /// What was last searched for, which everything in [_found] is about.
+  late String _query = widget.text;
+
   /// Kept, so that switching back and forth doesn't ask YouTube again.
   final Map<bool, List<YoutubeResult>> _found = {};
   YoutubeSearch? _search;
@@ -76,12 +83,20 @@ class _SearchDialogState extends State<_SearchDialog> {
   @override
   void dispose() {
     _search?.cancel();
+    _text.dispose();
     super.dispose();
   }
 
+  /// Shows the results for what is in the text field, if there is anything.
   Future<void> _look() async {
     _search?.cancel();
     _search = null;
+    final text = _text.text.trim();
+    if (text.isNotEmpty && text != _query) {
+      _query = text;
+      _found.clear();
+      _logs.clear();
+    }
     setState(() {
       _problem = null;
       _imported = false;
@@ -95,7 +110,7 @@ class _SearchDialogState extends State<_SearchDialog> {
     List<YoutubeResult>? results;
     String? problem;
     try {
-      results = await search.run(widget.text, music: music);
+      results = await search.run(_query, music: music);
     } on ImportProblem catch (e) {
       problem = e.message;
     }
@@ -105,6 +120,13 @@ class _SearchDialogState extends State<_SearchDialog> {
       _problem = problem;
       if (results != null) _found[music] = results;
     });
+  }
+
+  /// Asks YouTube, also if the text is still the same.
+  void _searchAgain() {
+    if (_text.text.trim().isEmpty) return;
+    _found.remove(_music);
+    _look();
   }
 
   void _switch(bool music) {
@@ -228,11 +250,21 @@ class _SearchDialogState extends State<_SearchDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Results for "${widget.text}"',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Grays.faint),
+              TextField(
+                controller: _text,
+                enabled: _importing == null,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _searchAgain(),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                  hintText: 'Search for',
+                  suffixIcon: IconButton(
+                    tooltip: 'Search',
+                    icon: const Icon(Icons.search_rounded, size: 20),
+                    onPressed: _importing == null ? _searchAgain : null,
+                  ),
+                ),
               ),
               const SizedBox(height: 12),
               SegmentedButton<bool>(

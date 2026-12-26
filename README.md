@@ -32,7 +32,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
 - **Download later** is a list of songs to look for some other time. Each one
   opens a YouTube search in the browser. On Windows, the button next to it
   searches YouTube or YouTube Music in the app instead, and imports the result
-  you choose. The list is kept in
+  you choose. You can change the text there and search again. The list is kept in
   `Config/download-later.txt` in the music folder, so it syncs too.
 - **Keyboard**: the arrows, Page Up, Page Down, Home and End move through a list,
   Shift selects along the way, and Enter plays. Shortcuts such as Ctrl+Up, which
