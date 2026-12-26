@@ -1,0 +1,370 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../app_model.dart';
+import '../core/importer.dart';
+import '../core/song.dart';
+import '../core/youtube_search.dart';
+import '../platform.dart' as platform;
+import 'dialogs.dart';
+import 'theme.dart';
+
+/// Looks [text] up on YouTube, and imports the result that the user picks.
+Future<void> searchAndImport(BuildContext context, String text) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _SearchDialog(text, title: 'Search and import'),
+    );
+
+/// The same, for something to take the place of [song]. The user decides about
+/// that later, in the [ReplacementBar].
+Future<void> replaceSong(BuildContext context, Song song) async {
+  final app = AppScope.of(context);
+  if (app.replacingSongs != null) {
+    return app.say('First choose what to keep of the song you replaced before');
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _SearchDialog(
+      searchTextFor(song),
+      title: 'Replace "${song.title}"',
+      replacing: song,
+    ),
+  );
+}
+
+class _SearchDialog extends StatefulWidget {
+  final String text, title;
+  final Song? replacing;
+  const _SearchDialog(this.text, {required this.title, this.replacing});
+  @override
+  State<_SearchDialog> createState() => _SearchDialogState();
+}
+
+class _SearchDialogState extends State<_SearchDialog> {
+  late final AppModel _app = AppScope.of(context);
+  late bool _music = _app.searchMusic;
+
+  /// Kept, so that switching back and forth doesn't ask YouTube again.
+  final Map<bool, List<YoutubeResult>> _found = {};
+  YoutubeSearch? _search;
+  String? _problem;
+
+  /// The video that is being imported from here.
+  String? _importing;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _look();
+    });
+  }
+
+  @override
+  void dispose() {
+    _search?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _look() async {
+    _search?.cancel();
+    _search = null;
+    setState(() => _problem = null);
+    if (_found.containsKey(_music)) return;
+    final music = _music, search = _search = _app.newSearch();
+    List<YoutubeResult>? results;
+    String? problem;
+    try {
+      results = await search.run(widget.text, music: music);
+    } on ImportProblem catch (e) {
+      problem = e.message;
+    }
+    if (!mounted || _search != search) return; // Closed, or switched over.
+    setState(() {
+      _search = null;
+      _problem = problem;
+      if (results != null) _found[music] = results;
+    });
+  }
+
+  void _switch(bool music) {
+    if (music == _music) return;
+    _app.setSearchMusic(_music = music);
+    _look();
+  }
+
+  Future<void> _import(YoutubeResult r) async {
+    setState(() {
+      _importing = r.id;
+      _problem = null;
+    });
+    final song = widget.replacing;
+    final done = await (song == null
+        ? _app.importVideo(r.id)
+        : _app.importReplacement(song, r.id));
+    if (!mounted) return;
+    if (done) return Navigator.pop(context);
+    setState(() {
+      _importing = null;
+      _problem = _app.importer.problem;
+    });
+  }
+
+  Widget _result(YoutubeResult r, {required bool have}) {
+    final about = [
+      if (r.by.isNotEmpty) r.by,
+      if (r.album.isNotEmpty) r.album,
+    ].join(' · ');
+    return ListTile(
+      contentPadding: const EdgeInsets.only(left: 12, right: 8),
+      title: Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: about.isEmpty
+          ? null
+          : Text(
+              about,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Grays.faint),
+            ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (r.durationMs > 0)
+            Text(
+              clock(r.durationMs),
+              style: const TextStyle(color: Grays.faint, fontSize: 13),
+            ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Open on YouTube',
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            onPressed: () => _app.openLink(platform.youtubeVideo(r.id)),
+          ),
+          SizedBox(
+            width: 104,
+            child: have
+                ? const Tooltip(
+                    message: 'Already in your library',
+                    child: Icon(Icons.check_rounded, color: Grays.faint),
+                  )
+                : FilledButton.tonal(
+                    onPressed: _app.importer.running ? null : () => _import(r),
+                    child: const Text('Import'),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _results() {
+    final results = _found[_music];
+    if (_search != null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (results == null) return const SizedBox();
+    if (results.isEmpty) return const Center(child: Text('Nothing found.'));
+    final have = {for (final s in _app.library.songs) ?youtubeIdOf(s.path)};
+    return Material(
+      type: MaterialType.transparency,
+      child: ListView(
+        children: [
+          for (final r in results) _result(r, have: have.contains(r.id)),
+        ],
+      ),
+    );
+  }
+
+  Widget _progress() {
+    final job = _app.importer;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(job.running ? job.status : 'Adding it to your library…'),
+        const SizedBox(height: 14),
+        LinearProgressIndicator(
+          value: job.running && job.total > 0 ? job.progress : null,
+          minHeight: 4,
+          borderRadius: BorderRadius.circular(2),
+          backgroundColor: Grays.raised,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final job = _app.importer, colors = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: Listenable.merge([job, _app.library]),
+      builder: (context, _) => AlertDialog(
+        title: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        content: SizedBox(
+          width: 640,
+          height: 460,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Results for "${widget.text}"',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Grays.faint),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor: colors.primary,
+                  selectedForegroundColor: colors.onPrimary,
+                ),
+                segments: const [
+                  ButtonSegment(value: false, label: Text('YouTube')),
+                  ButtonSegment(value: true, label: Text('YouTube Music')),
+                ],
+                selected: {_music},
+                onSelectionChanged: _importing != null
+                    ? null
+                    : (s) => _switch(s.single),
+              ),
+              if (_problem case final problem?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          problem,
+                          maxLines: 5,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: colors.error),
+                        ),
+                      ),
+                      if (!_found.containsKey(_music))
+                        TextButton(
+                          onPressed: _look,
+                          child: const Text('Try again'),
+                        ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Expanded(child: _importing == null ? _results() : _progress()),
+            ],
+          ),
+        ),
+        actions: [
+          if (_importing != null && job.running)
+            TextButton(onPressed: job.cancel, child: const Text('Stop')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(_importing != null ? 'Hide' : 'Close'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown for as long as there is a song and its possible replacement, so that
+/// the user can listen to both before one of them is deleted.
+class ReplacementBar extends StatefulWidget {
+  const ReplacementBar({super.key});
+  @override
+  State<ReplacementBar> createState() => _ReplacementBarState();
+}
+
+class _ReplacementBarState extends State<ReplacementBar> {
+  bool _busy = false;
+
+  Future<void> _do(Future<void> Function() what) async {
+    setState(() => _busy = true);
+    await what();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Widget _listen(AppModel app, String label, Song song) {
+    final player = app.player;
+    final current = player.current?.path == song.path;
+    final playing = current && player.playing;
+    return TextButton.icon(
+      onPressed: _busy
+          ? null
+          : () => current ? player.toggle() : player.playNow(song),
+      icon: Icon(
+        playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+        size: 20,
+      ),
+      label: Text(label),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([app.replacing, app.library, app.player]),
+      builder: (context, _) {
+        final r = app.replacingSongs;
+        if (r == null) return const SizedBox();
+        final by = r.replacement;
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Material(
+            color: Grays.raised,
+            borderRadius: panelRadius,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      'Replace "${r.original.title}" with '
+                      '"${by.title}"${by.artist.isEmpty ? '' : ' by ${by.artist}'}?',
+                    ),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _listen(app, 'New', by),
+                        _listen(app, 'Original', r.original),
+                        const SizedBox(width: 6),
+                        Tooltip(
+                          message: 'Deletes the new song',
+                          child: TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _do(app.discardReplacement),
+                            child: const Text('Discard new'),
+                          ),
+                        ),
+                        Tooltip(
+                          message:
+                              'Deletes the original. The new song takes its '
+                              'place in your playlists.',
+                          child: FilledButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _do(app.keepReplacement),
+                            child: const Text('Keep new, delete original'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

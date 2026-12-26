@@ -175,6 +175,22 @@ class PlaylistStore extends ChangeNotifier {
     );
   }
 
+  /// Puts [to] in the place of [from] in every playlist.
+  void replace(Song from, Song to) {
+    bool same(PlaylistEntry e, Song s) =>
+        e.path.toLowerCase() == s.path.toLowerCase();
+    for (final p in [...playlists]) {
+      if (!p.entries.any((e) => same(e, from))) continue;
+      _edit(p, (list) {
+        // It may have been added by hand already.
+        list.removeWhere((e) => same(e, to));
+        for (var i = 0; i < list.length; i++) {
+          if (same(list[i], from)) list[i] = PlaylistEntry.of(to);
+        }
+      });
+    }
+  }
+
   void open(String root) {
     flush();
     _root = root;

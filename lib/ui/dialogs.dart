@@ -5,6 +5,7 @@ import '../core/importer.dart';
 import '../core/playlists.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
+import 'search_dialog.dart';
 
 String count(int n) => n == 1 ? '1 song' : '$n songs';
 
@@ -97,14 +98,22 @@ List<PopupMenuEntry<VoidCallback>> songActions(
         value: () => editSong(context, songs.single),
         child: const Text('Edit details…'),
       ),
-    if (songs.length == 1) ..._youtubeActions(app, songs.single),
+    if (songs.length == 1) ..._youtubeActions(context, songs.single),
   ];
 }
 
-List<PopupMenuEntry<VoidCallback>> _youtubeActions(AppModel app, Song song) {
-  final id = youtubeIdOf(song.path);
+/// What to look for to find [song] on YouTube.
+String searchTextFor(Song song) {
   // A file without tags is called by its name, which can have the ID in it.
-  final title = song.title.replaceFirst('[$id]', '');
+  final title = song.title.replaceFirst('[${youtubeIdOf(song.path)}]', '');
+  return '$title ${song.artist}'.trim();
+}
+
+List<PopupMenuEntry<VoidCallback>> _youtubeActions(
+  BuildContext context,
+  Song song,
+) {
+  final app = AppScope.of(context), id = youtubeIdOf(song.path);
   return [
     if (id != null)
       PopupMenuItem(
@@ -112,10 +121,14 @@ List<PopupMenuEntry<VoidCallback>> _youtubeActions(AppModel app, Song song) {
         child: const Text('Open on YouTube'),
       ),
     PopupMenuItem(
-      value: () =>
-          app.openLink(platform.youtubeSearch('$title ${song.artist}'.trim())),
+      value: () => app.openLink(platform.youtubeSearch(searchTextFor(song))),
       child: const Text('Search for alternative'),
     ),
+    if (platform.isDesktopWindows)
+      PopupMenuItem(
+        value: () => replaceSong(context, song),
+        child: const Text('Replace…'),
+      ),
   ];
 }
 

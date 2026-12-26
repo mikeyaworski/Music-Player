@@ -62,6 +62,7 @@ class YoutubeLink {
 }
 
 final _videoId = RegExp(r'^[A-Za-z0-9_-]{11}$');
+bool isVideoId(String s) => _videoId.hasMatch(s);
 
 /// The YouTube ID at the end of a file name, as in "Artist - Title [ID].m4a".
 String? youtubeIdOf(String path) =>
@@ -70,6 +71,18 @@ String? youtubeIdOf(String path) =>
 class ImportProblem implements Exception {
   final String message;
   const ImportProblem(this.message);
+}
+
+String _missing(String tool) =>
+    '$tool wasn\'t found. Install it and make sure it\'s on your PATH, '
+    'then restart Music Player.';
+final missingYtDlp = _missing('yt-dlp');
+
+/// The last error in what yt-dlp or ffmpeg said.
+String ytDlpProblem(String errors, {required String otherwise}) {
+  final lines = errors.split('\n').where((l) => l.contains('ERROR:'));
+  final line = lines.isEmpty ? '' : lines.last.split('ERROR:').last.trim();
+  return line.isEmpty ? otherwise : line;
 }
 
 /// Tags and file name for a video, worked out from what yt-dlp knows about it.
@@ -455,10 +468,7 @@ class YoutubeImport extends ChangeNotifier {
     } on ProcessException {
       // Reported below.
     }
-    throw ImportProblem(
-      '$tool wasn\'t found. Install it and make sure it\'s on your PATH, '
-      'then restart Music Player.',
-    );
+    throw ImportProblem(_missing(tool));
   }
 
   Future<({int code, String output, String errors})> _run(
@@ -493,11 +503,8 @@ class YoutubeImport extends ChangeNotifier {
     return (code: code, output: '$output', errors: '$errors');
   }
 
-  static String _reason(String errors) {
-    final lines = errors.split('\n').where((l) => l.contains('ERROR:'));
-    final line = lines.isEmpty ? '' : lines.last.split('ERROR:').last.trim();
-    return line.isEmpty ? 'The download failed.' : line;
-  }
+  static String _reason(String errors) =>
+      ytDlpProblem(errors, otherwise: 'The download failed.');
 
   void cancel() {
     if (_cancelled || !running) return;

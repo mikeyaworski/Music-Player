@@ -30,7 +30,9 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   data folder on each device. They are not synced and can be rebuilt with
   Refresh.
 - **Download later** is a list of songs to look for some other time. Each one
-  opens a YouTube search in the browser. It is kept in
+  opens a YouTube search in the browser. On Windows, the button next to it
+  searches YouTube or YouTube Music in the app instead, and imports the result
+  you choose. The list is kept in
   `Config/download-later.txt` in the music folder, so it syncs too.
 - **Keyboard**: the arrows, Page Up, Page Down, Home and End move through a list,
   Shift selects along the way, and Enter plays. Shortcuts such as Ctrl+Up, which
@@ -54,6 +56,12 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
 - **The importer** takes links to videos and playlists, several at a time if you like. It needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
   `Artist - Title [video id]`, and videos whose id is already in the library
   are skipped.
+- **Replace…** in a song's menu, on Windows, looks for another version of it and
+  imports the one you choose. You can then listen to both, and either keep the
+  new one, which deletes the original and takes its place in your playlists and
+  the queue, or discard it, which deletes the new one again.
+- **Searches** in the app use `yt-dlp` too, only happen when you ask for one, and
+  read a single page of results.
 - **Media keys** on Windows are claimed while a song is loaded, so other
   players don't get them. This can be turned off in Settings.
 

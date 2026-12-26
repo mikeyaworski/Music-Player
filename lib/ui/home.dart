@@ -13,6 +13,7 @@ import 'import_dialog.dart';
 import 'later_page.dart';
 import 'player_bar.dart';
 import 'queue_page.dart';
+import 'search_dialog.dart';
 import 'settings.dart';
 import 'song_list.dart';
 import 'theme.dart';
@@ -191,6 +192,7 @@ class _HomeState extends State<Home> {
                   ],
                 ),
               ),
+              const ReplacementBar(),
               PlayerBar(wide: true, onSearch: _show),
               const SizedBox(height: 8),
             ],
@@ -213,6 +215,7 @@ class _HomeState extends State<Home> {
             children: [
               _header(context, playlist, narrow: true),
               Expanded(child: _content(context, playlist, narrow: true)),
+              const ReplacementBar(),
               PlayerBar(wide: false, onSearch: _show),
             ],
           ),

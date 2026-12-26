@@ -142,6 +142,34 @@ class PlayerController extends ChangeNotifier {
     );
   }
 
+  /// Plays [song] now. What was to come still comes after it.
+  void playNow(Song song) {
+    queue
+      ..playNext([song.path])
+      ..jumpToQueued(0);
+    _failures = 0;
+    _start();
+  }
+
+  /// Puts [to] in the place of [from] in the queue, also if that is playing.
+  void replace(Song from, Song to) {
+    final playingIt = current?.path == from.path;
+    queue.replace(from.path, to.path);
+    playingIt && !_ended ? _start(play: playing) : libraryChanged();
+  }
+
+  /// Lets go of [song], whose file is about to be deleted.
+  void drop(Song song) {
+    queue.drop(song.path);
+    if (current?.path != song.path) return libraryChanged();
+    final next = queue.advance(auto: false);
+    if (next == null || next == song.path) {
+      clear();
+    } else {
+      _start(play: playing);
+    }
+  }
+
   void removeQueued(int i) => _changed(() => queue.removeQueued(i));
   void moveQueued(int a, int b) => _changed(() => queue.moveQueued(a, b));
   void clearQueued() => _changed(queue.clearQueued);

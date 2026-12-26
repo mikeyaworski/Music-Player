@@ -57,7 +57,7 @@ bool get canShowFolders => !Platform.isAndroid;
 /// Touch first, so no dragging with a mouse.
 bool isPhone = Platform.isAndroid; // Tests change this.
 
-bool get isDesktopWindows => Platform.isWindows;
+bool isDesktopWindows = Platform.isWindows; // Tests change this.
 
 /// Both return false if the file or folder is no longer there.
 Future<bool> showInFolder(String file) async =>

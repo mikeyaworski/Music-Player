@@ -72,6 +72,22 @@ class PlayQueue {
     _currentWasQueued = false;
   }
 
+  /// Puts [to] everywhere that [from] is.
+  void replace(String from, String to) {
+    String swap(String path) => path == from ? to : path;
+    _context = [..._context.map(swap)];
+    _queued.setAll(0, [..._queued.map(swap)]);
+    if (current == from) current = to;
+  }
+
+  /// Takes a song out of everything that is still to come.
+  void drop(String path) {
+    _queued.removeWhere((p) => p == path);
+    for (var i = _order.length - 1; i > _pos; i--) {
+      if (_context[_order[i]] == path) _order.removeAt(i);
+    }
+  }
+
   void removeUpNext(int i) => _order.removeAt(_pos + 1 + i);
   void moveUpNext(int from, int to) =>
       _order.insert(_pos + 1 + to, _order.removeAt(_pos + 1 + from));

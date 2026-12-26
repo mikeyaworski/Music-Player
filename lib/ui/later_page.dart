@@ -4,8 +4,10 @@ import '../app_model.dart';
 import '../core/later.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
+import 'search_dialog.dart';
 
-/// Songs to download some other time. Each one links to a YouTube search.
+/// Songs to download some other time. Each one links to a YouTube search, and
+/// can be searched for and imported right here where the importer works.
 class LaterPage extends StatefulWidget {
   final ScrollController scroll;
   const LaterPage(this.scroll, {super.key});
@@ -159,11 +161,27 @@ class _LaterPageState extends State<LaterPage> {
                             ),
                           ),
                           subtitle: _status(songs[i]),
-                          trailing: IconButton(
-                            tooltip: 'Remove',
-                            icon: const Icon(Icons.close_rounded, size: 20),
-                            onPressed: () =>
-                                app.tryEdit(() => app.later.remove(songs[i])),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (platform.isDesktopWindows)
+                                IconButton(
+                                  tooltip: 'Search and import',
+                                  icon: const Icon(
+                                    Icons.search_rounded,
+                                    size: 20,
+                                  ),
+                                  onPressed: () =>
+                                      searchAndImport(context, songs[i]),
+                                ),
+                              IconButton(
+                                tooltip: 'Remove',
+                                icon: const Icon(Icons.close_rounded, size: 20),
+                                onPressed: () => app.tryEdit(
+                                  () => app.later.remove(songs[i]),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),

@@ -24,6 +24,8 @@ import 'package:music_player/ui/player_bar.dart';
 import 'package:music_player/ui/song_list.dart';
 import 'package:music_player/ui/theme.dart';
 
+import 'fake_youtube.dart';
+
 class FakeEngine extends AudioEngine {
   @override
   void open(Track track, {required bool play, int startMs = 0}) =>
@@ -1385,6 +1387,109 @@ void main() {
     expect(entries('Road trip'), [
       'One.mp3', 'New 2 [video000002].mp3', 'New 1 [video000001].mp3', //
     ]);
+    await finish(t);
+  });
+
+  /// Lets what happens outside of the test's own time come to an end.
+  Future<void> settle(WidgetTester t, bool Function() done) async {
+    for (var i = 0; i < 100 && !done(); i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(done(), isTrue);
+    await t.pumpAndSettle();
+  }
+
+  bool shows(String text) => find.text(text).evaluate().isNotEmpty;
+
+  testWidgets('searches for a song to download, and imports it', (t) async {
+    await start(t);
+    var searches = 0;
+    app.importer.startProcess =
+        (
+          tool,
+          args, {
+          workingDirectory,
+          environment,
+          includeParentEnvironment = true,
+          runInShell = false,
+          mode = ProcessStartMode.normal,
+        }) {
+          if (args.contains('--dump-single-json')) searches++;
+          return fakeYoutube(tool, args, workingDirectory: workingDirectory);
+        };
+    await t.tap(find.text('Download later'));
+    app.later.add(['cafe del mar']);
+    await t.pumpAndSettle();
+    await shot(t, 'later_search_button');
+    await t.tap(find.byTooltip('Search and import'));
+    await t.pump();
+    await settle(t, () => shows('Café del Mar (Official Video)'));
+    expect(find.text('4:11'), findsOneWidget);
+    expect(find.text('1:02:03'), findsOneWidget);
+    await shot(t, 'search_youtube');
+
+    await t.tap(find.text('YouTube Music'));
+    await t.pump();
+    await settle(t, () => shows('Björk & Friends · Late Nights'));
+    expect(app.searchMusic, isTrue);
+    await shot(t, 'search_music');
+    // Going back shows what was found before.
+    await t.tap(find.text('YouTube'));
+    await t.pumpAndSettle();
+    expect(searches, 2);
+
+    // One that fails can be followed by another try.
+    await t.tap(find.text('Import').last);
+    await t.pump();
+    await settle(t, () => shows('Not available'));
+    await shot(t, 'search_failed');
+    await t.tap(find.text('Import').first);
+    await t.pump();
+    await settle(t, () => find.byType(AlertDialog).evaluate().isEmpty);
+    expect(app.imported.single.path, contains('result00001'));
+    expect(app.replacing.value, null);
+    await finish(t);
+  });
+
+  testWidgets('replaces a song with another version', (t) async {
+    await start(t);
+    app.importer.startProcess = fakeYoutube;
+    Future<void> replace() async {
+      await t.tap(find.text('Two').first, buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      await shot(t, 'replace_menu');
+      await t.tap(find.text('Replace…'));
+      await t.pump();
+      await settle(t, () => shows('Café del Mar (Official Video)'));
+      await shot(t, 'replace_search');
+      await t.tap(find.text('Import').first);
+      await t.pump();
+      await settle(t, () => app.replacing.value != null);
+    }
+
+    await replace();
+    await t.tap(find.text('New'));
+    await t.pumpAndSettle();
+    final added = app.player.current!.path;
+    expect(added, contains('result00001'));
+    await shot(t, 'replace_decide');
+    await t.tap(find.text('Discard new'));
+    await t.pump();
+    await settle(t, () => app.library.find(added) == null);
+    expect(find.text('Discard new'), findsNothing);
+    expect(app.library.find('Two.mp3'), isNotNull);
+
+    await t.pump(const Duration(seconds: 5)); // The message goes away.
+    await t.pumpAndSettle();
+    await replace();
+    await t.tap(find.text('Keep new, delete original'));
+    await t.pump();
+    await settle(t, () => app.library.find('Two.mp3') == null);
+    expect(entries('Morning').first, added);
+    await shot(t, 'replace_done');
     await finish(t);
   });
 

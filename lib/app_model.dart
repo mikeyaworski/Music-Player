@@ -17,6 +17,7 @@ import 'core/shortcuts.dart';
 import 'core/song.dart';
 import 'core/tags.dart';
 import 'core/updater.dart';
+import 'core/youtube_search.dart';
 import 'platform.dart' as platform;
 import 'player.dart';
 import 'ui/theme.dart';
@@ -111,6 +112,10 @@ class AppModel {
       loudness.skipSilence = j['skipSilence'] as bool? ?? true;
       checkUpdates = j['checkUpdates'] as bool? ?? true;
       _ownMediaKeys = j['ownMediaKeys'] as bool;
+      searchMusic = j['searchMusic'] as bool? ?? false;
+      if (j['replacing'] case [final String old, final String by]) {
+        replacing.value = (original: old, replacement: by);
+      }
     } catch (_) {
       // First start, or damaged settings: use the defaults.
     }
@@ -136,6 +141,9 @@ class AppModel {
       'skipSilence': loudness.skipSilence,
       'ownMediaKeys': _ownMediaKeys,
       'checkUpdates': checkUpdates,
+      'searchMusic': searchMusic,
+      if (replacing.value case final r?)
+        'replacing': [r.original, r.replacement],
     }),
   );
 
@@ -278,6 +286,7 @@ class AppModel {
     String links, {
     required bool wholePlaylist,
     required bool makePlaylist,
+    bool quiet = false,
   }) async {
     final root = library.root;
     if (root == null || importer.running) return;
@@ -296,12 +305,120 @@ class AppModel {
     );
     if (library.root != root) return;
     await _findNewSongs();
-    if (!finished) return;
+    if (!finished || quiet) return;
     say(
       'Import finished: ${importer.added} downloaded, '
       '${importer.alreadyHere} already here'
       '${importer.failures.isEmpty ? '' : ', ${importer.failures.length} failed'}',
     );
+  }
+
+  /// Whether songs are looked up on YouTube Music rather than YouTube.
+  bool searchMusic = false;
+  void setSearchMusic(bool on) {
+    searchMusic = on;
+    _save();
+  }
+
+  YoutubeSearch newSearch() => YoutubeSearch(
+    startProcess: importer.startProcess,
+    killProcess: importer.killProcess,
+  );
+
+  /// True once the video is in the library.
+  Future<bool> importVideo(String id, {bool quiet = false}) async {
+    if (importer.running) return false;
+    await importFromYoutube(
+      '${platform.youtubeVideo(id)}',
+      wholePlaylist: false,
+      makePlaylist: false,
+      quiet: quiet,
+    );
+    return importer.problem == null && imported.isNotEmpty;
+  }
+
+  /// The paths of a song and of the one imported to take its place, until the
+  /// user has decided which to keep. Remembered across restarts.
+  final ValueNotifier<({String original, String replacement})?> replacing =
+      ValueNotifier(null);
+
+  void _setReplacing(({String original, String replacement})? r) {
+    replacing.value = r;
+    _save();
+  }
+
+  /// Both songs of [replacing]. Null if one of them is gone by now.
+  ({Song original, Song replacement})? get replacingSongs {
+    final r = replacing.value;
+    if (r == null) return null;
+    final a = library.find(r.original), b = library.find(r.replacement);
+    return a == null || b == null ? null : (original: a, replacement: b);
+  }
+
+  /// Imports a video to replace [song] with. Nothing happens to [song] until
+  /// [keepReplacement].
+  Future<bool> importReplacement(Song song, String id) async {
+    final root = library.root;
+    // Only a file that this brought may be discarded again.
+    // The bar that asks what to keep says enough, and a message would cover it.
+    if (!await importVideo(id, quiet: true) || importer.added == 0) {
+      return false;
+    }
+    if (library.root != root) return false;
+    _setReplacing((original: song.path, replacement: imported.first.path));
+    return true;
+  }
+
+  /// Deletes the original, and has the new song take its place in the
+  /// playlists and the queue.
+  Future<void> keepReplacement() async {
+    final r = replacingSongs;
+    if (r == null) return;
+    // The playlists first: if anything fails, no song is lost.
+    if (!tryEdit(() => playlists.replace(r.original, r.replacement))) return;
+    player.replace(r.original, r.replacement);
+    await _deleteOneOf(r.original, 'Replaced ${r.original.title}');
+  }
+
+  /// Deletes the new song again.
+  Future<void> discardReplacement() async {
+    final r = replacingSongs;
+    if (r == null) return;
+    final ok = tryEdit(() {
+      for (final p in [...playlists.playlists]) {
+        if (PlaylistStore.countIn(p, [r.replacement]) > 0) {
+          playlists.remove(p, [r.replacement]);
+        }
+      }
+    });
+    if (!ok) return;
+    player.drop(r.replacement);
+    await _deleteOneOf(r.replacement, 'Kept ${r.original.title}');
+  }
+
+  Future<void> _deleteOneOf(Song song, String done) async {
+    final file = File(library.absolute(song));
+    for (var tries = 1; ; tries++) {
+      try {
+        if (file.existsSync()) file.deleteSync();
+        break;
+      } on FileSystemException catch (e) {
+        // Windows doesn't delete a file until the player has let go of it.
+        if (tries == 10) {
+          return say(
+            'Couldn\'t delete ${song.path}: ${e.osError?.message ?? e.message}',
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+    }
+    _setReplacing(null);
+    say(done);
+    try {
+      await _findNewSongs();
+    } on FileSystemException {
+      // The next refresh will notice.
+    }
   }
 
   void setNormalize(bool on) {
@@ -384,6 +501,7 @@ class AppModel {
   }
 
   void chooseRoot(String folder) {
+    replacing.value = null;
     library.open(folder);
     playlists.open(folder);
     later.open(folder);
