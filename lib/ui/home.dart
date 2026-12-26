@@ -1204,7 +1204,12 @@ class _HomeState extends State<Home> {
   Widget _searchField(Playlist? playlist) => FilterField(
     controller: _search,
     focusNode: _searchFocus,
-    hint: playlist == null ? 'Search songs' : 'Search playlist',
+    // The longer ones don't fit on a small phone.
+    hint: MediaQuery.sizeOf(context).width < 380
+        ? 'Search'
+        : playlist == null
+        ? 'Search songs'
+        : 'Search playlist',
     onChanged: () => setState(() {}),
   );
 

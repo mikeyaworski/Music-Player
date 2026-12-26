@@ -2128,6 +2128,28 @@ void main() {
     await t.tap(find.text('Morning'));
     await t.pumpAndSettle();
     await shot(t, 'phone_playlist');
+    for (final width in [384.0, 360.0]) {
+      t.view.physicalSize = Size(width, 800);
+      await t.pumpAndSettle();
+      final hint = find.text(width < 380 ? 'Search' : 'Search playlist');
+      final text = t.renderObject<RenderParagraph>(
+        find.descendant(of: hint, matching: find.byType(RichText)),
+      );
+      // Not cut off, though the letters are wider in some test fonts.
+      if (_shots != null) {
+        expect(
+          text.size.width,
+          greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity)),
+        );
+      }
+      await shot(t, 'phone_search_field_${width.round()}');
+    }
+    await t.enterText(find.byType(TextField), 'Two');
+    await t.pumpAndSettle();
+    await shot(t, 'phone_search_field_typed');
+    await t.tap(find.byTooltip('Clear search'));
+    t.view.physicalSize = const Size(390, 800);
+    await t.pumpAndSettle();
     await t.tap(find.text('Queue'));
     await t.pumpAndSettle();
     await shot(t, 'phone_queue');

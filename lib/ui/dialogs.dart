@@ -606,44 +606,59 @@ class FilterField extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    focusNode: focusNode,
-    autofocus: autofocus,
-    onChanged: (_) => onChanged(),
-    onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
-    style: const TextStyle(fontSize: 14),
-    decoration: InputDecoration(
-      isDense: true,
-      filled: true,
-      fillColor: Grays.hover,
-      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-      border: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(24)),
-        borderSide: BorderSide.none,
+  Widget build(BuildContext context) {
+    // The usual 48 around an icon leaves little for the text on a phone.
+    final height = 48 + Theme.of(context).visualDensity.baseSizeAdjustment.dy;
+    return TextField(
+      controller: controller,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      onChanged: (_) => onChanged(),
+      onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
+      style: const TextStyle(fontSize: 14),
+      decoration: InputDecoration(
+        isDense: true,
+        filled: true,
+        fillColor: Grays.hover,
+        contentPadding: EdgeInsets.fromLTRB(
+          0,
+          10,
+          controller.text.isEmpty ? 12 : 0,
+          10,
+        ),
+        border: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(24)),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(24)),
+          borderSide: BorderSide(color: Grays.faint),
+        ),
+        prefixIcon: const Padding(
+          padding: EdgeInsets.only(left: 12, right: 4),
+          child: Icon(Icons.search_rounded, size: 20, color: Grays.faint),
+        ),
+        prefixIconConstraints: BoxConstraints(minHeight: height),
+        suffixIconConstraints: BoxConstraints(minHeight: height),
+        hintText: hint,
+        hintStyle: const TextStyle(color: Grays.faint),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                iconSize: 18,
+                padding: EdgeInsets.zero,
+                constraints: BoxConstraints.tightFor(width: 40, height: height),
+                style: const ButtonStyle(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {
+                  controller.clear();
+                  onChanged();
+                },
+                icon: const Icon(Icons.close_rounded),
+              ),
       ),
-      focusedBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(24)),
-        borderSide: BorderSide(color: Grays.faint),
-      ),
-      prefixIcon: const Icon(
-        Icons.search_rounded,
-        size: 20,
-        color: Grays.faint,
-      ),
-      hintText: hint,
-      hintStyle: const TextStyle(color: Grays.faint),
-      suffixIcon: controller.text.isEmpty
-          ? null
-          : IconButton(
-              tooltip: 'Clear search',
-              iconSize: 18,
-              onPressed: () {
-                controller.clear();
-                onChanged();
-              },
-              icon: const Icon(Icons.close_rounded),
-            ),
-    ),
-  );
+    );
+  }
 }
