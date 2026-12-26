@@ -828,7 +828,7 @@ class _RowState extends State<_Row> {
         if (w.dragIndex case final index?)
           Opacity(
             opacity: showActions ? 1 : 0,
-            child: ReorderableDragStartListener(
+            child: DragHandle(
               index: index,
               child: const MouseRegion(
                 cursor: SystemMouseCursors.grab,

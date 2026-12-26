@@ -514,7 +514,7 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget _handle(int index) => ReorderableDragStartListener(
+  Widget _handle(int index) => DragHandle(
     index: index,
     child: const Padding(
       padding: EdgeInsets.all(10),
@@ -1298,47 +1298,73 @@ class _SideItem extends StatelessWidget {
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
           onTap: onTap,
-          onLongPress: onMenu == null
-              ? null
-              : () {
-                  final box = context.findRenderObject()! as RenderBox;
-                  onMenu!(box.localToGlobal(box.size.center(Offset.zero)));
-                },
           onSecondaryTapUp: onMenu == null
               ? null
               : (d) => onMenu!(d.globalPosition),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(indent ? 48 : 12, 9, 12, 9),
-            child: Row(
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 22, color: color),
-                  const SizedBox(width: 14),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodyLarge!.copyWith(
-                          color: icon == null ? Grays.text : color,
-                          fontWeight: icon == null ? null : FontWeight.w600,
+          child: Row(
+            children: [
+              // Holding opens the menu, but not at the side with the buttons.
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onLongPress: onMenu == null
+                      ? null
+                      : () {
+                          Feedback.forLongPress(context);
+                          final box = context.findRenderObject()! as RenderBox;
+                          onMenu!(
+                            box.localToGlobal(box.size.center(Offset.zero)),
+                          );
+                        },
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      indent ? 48 : 12,
+                      9,
+                      trailing == null ? 12 : 0,
+                      9,
+                    ),
+                    child: Row(
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 22, color: color),
+                          const SizedBox(width: 14),
+                        ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodyLarge!.copyWith(
+                                  color: icon == null ? Grays.text : color,
+                                  fontWeight: icon == null
+                                      ? null
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                              if (detail != null)
+                                Text(
+                                  detail!,
+                                  style: text.bodyMedium!.copyWith(
+                                    color: Grays.faint,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      if (detail != null)
-                        Text(
-                          detail!,
-                          style: text.bodyMedium!.copyWith(color: Grays.faint),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-                ?trailing,
-              ],
-            ),
+              ),
+              if (trailing != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: trailing,
+                ),
+            ],
           ),
         ),
       ),

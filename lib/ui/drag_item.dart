@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -194,4 +195,15 @@ class _Label extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Starts dragging a row of a reorderable list as soon as it is touched. The
+/// usual listener waits for a movement, by which time holding still would have
+/// opened the row's menu.
+class DragHandle extends ReorderableDragStartListener {
+  const DragHandle({super.key, required super.index, required super.child});
+
+  @override
+  MultiDragGestureRecognizer createRecognizer() =>
+      DelayedMultiDragGestureRecognizer(delay: Duration.zero, debugOwner: this);
 }

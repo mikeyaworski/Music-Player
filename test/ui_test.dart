@@ -1856,6 +1856,57 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('holding the side of a row on a phone opens no menu', (t) async {
+    platform.isPhone = true;
+    addTearDown(() => platform.isPhone = false);
+    await start(t, size: const Size(390, 800));
+    await addFolders(t);
+    await t.tap(find.text('Playlists'));
+    await t.pumpAndSettle();
+    Finder handle(String name) => find.descendant(
+      of: find.byKey(ValueKey(name)),
+      matching: find.byIcon(Icons.drag_handle_rounded),
+    );
+    Future<void> holdAndDrag(Finder what, double by) async {
+      final g = await t.startGesture(t.getCenter(what));
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byType(PopupMenuItem<VoidCallback>), findsNothing);
+      for (var i = 0; i < 20; i++) {
+        await g.moveBy(Offset(0, by / 20));
+        await t.pump(const Duration(milliseconds: 30));
+      }
+      await g.up();
+      await t.pumpAndSettle();
+    }
+
+    double y(String text) => t.getCenter(find.text(text)).dy;
+    await holdAndDrag(handle('Road trip'), y('Morning') - y('Road trip') - 10);
+    expect(
+      [for (final i in app.playlists.top) PlaylistStore.keyOf(i)],
+      ['Gym/', 'Relaxing/', 'Road trip', 'Morning'],
+    );
+
+    // Holding the arrow opens or closes the folder once let go.
+    await t.longPress(find.byIcon(Icons.expand_less_rounded).first);
+    await t.pumpAndSettle();
+    expect(find.text('Remove folder'), findsNothing);
+    expect(app.closedFolders, {'Gym'});
+
+    await t.longPress(find.text('Gym')); // The name still has the menu.
+    await t.pumpAndSettle();
+    expect(find.text('Remove folder'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+
+    // The same for the songs in a playlist.
+    await t.tap(find.text('Morning'));
+    await t.pumpAndSettle();
+    final handles = find.byIcon(Icons.drag_handle_rounded);
+    await holdAndDrag(handles.first, y('Three') - y('Two') + 10);
+    expect(entries('Morning'), ['Three.mp3', 'Two.mp3', 'Four.mp3']);
+    await finish(t);
+  });
+
   testWidgets('fits a phone', (t) async {
     platform.isPhone = true;
     addTearDown(() => platform.isPhone = false);
