@@ -10,6 +10,7 @@
 #include <string>
 
 #include "media_controls.h"
+#include "pinned_icons.h"
 #include "taskbar_buttons.h"
 #include "win32_window.h"
 
@@ -39,9 +40,11 @@ class FlutterWindow : public Win32Window {
   // Starts [program], a newer version of this one, and closes the window.
   bool Restart(const std::wstring& program);
   void SendButton(const char* name);
-  // Shows the app's icon in this accent color on the window and the taskbar.
+  // Shows the app's icon in this accent color on the window, the
+  // taskbar and what is pinned.
   void ShowIcon(const std::string& color);
   HICON big_icon_ = nullptr, small_icon_ = nullptr;
+  PinnedIcons pinned_icons_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   std::unique_ptr<MediaControls> media_controls_;
   std::unique_ptr<TaskbarButtons> taskbar_buttons_;

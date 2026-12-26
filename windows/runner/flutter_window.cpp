@@ -168,6 +168,7 @@ void FlutterWindow::ShowIcon(const std::string& color) {
   };
   show(ICON_BIG, SM_CXICON, big_icon_);
   show(ICON_SMALL, SM_CXSMICON, small_icon_);
+  pinned_icons_.Show(id);
 }
 
 void FlutterWindow::SendButton(const char* name) {
@@ -230,6 +231,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       info->ptMinTrackSize.y = static_cast<LONG>(480 * scale);
       return 0;
     }
+    case WM_ACTIVATEAPP:
+      // Pinning the app takes a click outside of it.
+      if (wparam) pinned_icons_.Refresh();
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

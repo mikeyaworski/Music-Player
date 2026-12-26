@@ -18,8 +18,8 @@ COLORS = {
 }
 # The bars of an equalizer with round ends: where each is, and how far its ends
 # reach from the middle, on a square of 100 by 100.
-BARS = [(-27, 8), (-13.5, 17.5), (0, 27), (13.5, 15), (27, 21.5)]
-HALF_WIDTH = 4.4
+BARS = [(-23.2, 6.9), (-11.6, 15), (0, 23.2), (11.6, 12.9), (23.2, 18.5)]
+HALF_WIDTH = 3.8
 
 
 def bars_distance(x, y):
