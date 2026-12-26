@@ -376,13 +376,14 @@ class _ConnectDialogState extends State<_ConnectDialog> {
               : [
                   const Text(
                     'Spotify asks everybody to register an app of their own for '
-                    'this, once. Your account needs Premium.',
+                    'this, once. The account that registers it needs Premium.',
                   ),
                   const SizedBox(height: 12),
                   const SelectableText(
                     '1. Create an app on Spotify\'s dashboard. The name and '
                     'description can be anything.\n'
-                    '2. As the redirect URI, add ${SpotifyAccount.redirect}\n'
+                    '2. As the redirect URI, add ${SpotifyAccount.redirect} '
+                    '(the app uses any free port, not just this one)\n'
                     '3. Choose Web API, save, and copy the client ID.',
                   ),
                   const SizedBox(height: 8),

@@ -74,8 +74,9 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   library yet, going by its artist and title, is looked up on YouTube Music and
   then YouTube, and only imported if the artist, title and length fit. The rest
   can go on the Download later list. Without an account, Spotify shows no more than
-  100 songs of a playlist; for a longer one the importer asks you to connect your own
-  account, which needs Premium and a free app that you register with Spotify.
+  100 songs of a playlist. Split a longer one into several and paste all their links,
+  or connect your own account, for which you register a free app with Spotify. The
+  account that registers it needs Premium.
   Spotify's own playlists stop at 100 songs even then.
 - **Replace…** in a song's menu, on Windows, looks for another version of it and
   imports the one you choose. You can then listen to both, and either keep the

@@ -18,7 +18,8 @@ typedef SpotifyAnswer = ({int status, String body, int? retryAfter});
 /// Spotify wants everybody who builds an app to register it, and only lets a few
 /// people use each one, so users register their own and give its client ID here.
 class SpotifyAccount extends ChangeNotifier {
-  /// What the user has to register. Spotify accepts any other port as well.
+  /// What the user has to register. The port is only there because Spotify's form
+  /// wants one: [connect] takes any that is free, which Spotify accepts.
   static const redirect = 'http://127.0.0.1:8000/callback';
   static final dashboard = Uri.https('developer.spotify.com', '/dashboard');
 

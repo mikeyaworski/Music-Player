@@ -136,9 +136,11 @@ void main() {
     }
 
     var refused = 0;
+    final ports = <int>{};
     Future<void> connect() => account.connect(client, (page) async {
       final q = page.queryParameters;
       final back = Uri.parse(q['redirect_uri']!);
+      ports.add(back.port);
       // The app only listens once the browser is open.
       unawaited(() async {
         // Something else that knows the address, but not the secret.
@@ -247,6 +249,19 @@ void main() {
       expect(asked, hasLength(1));
       answer = (_, _) => (status: 404, body: '', retryAfter: null);
       expect(await account.load(_id), isNull);
+    });
+
+    test('uses a port that is free', () async {
+      ports.clear();
+      answer = (_, _) => tokens('1');
+      await connect();
+      final taken = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        ports.single,
+      );
+      await connect();
+      await taken.close();
+      expect(ports, hasLength(2));
     });
 
     test('can be cancelled', () async {

@@ -85,8 +85,9 @@ class SpotifyPlaylist {
     if (shown >= limit && ask == null && !bySpotify) {
       throw NeedsSpotifyAccount(
         '"${list.name}" has ${total ?? 'maybe more than $limit'} songs, but '
-        'without an account Spotify only shows $shown. Connect Spotify to '
-        'import them all.',
+        'without an account Spotify only shows $shown. Split it into public '
+        'playlists of up to $limit and paste all their links, or connect '
+        'Spotify.',
       );
     }
     return SpotifyPlaylist(
