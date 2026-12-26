@@ -19,6 +19,11 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   `Playlists/Archive`. The archive is at the end of the list; playlists in it can
   be played, and restored to the folder they were in. Devices need version 1.9 or
   later to show playlists that are in a folder or the archive.
+- **Android Auto** shows the playlists and songs, and can search them. Because the
+  app isn't from Google Play, it has to be allowed once: in Android Auto's settings
+  on the phone, tap the version ten times, then turn on **Unknown sources** in the
+  developer settings in the menu at the top. After that it can be chosen under
+  **Customize launcher**.
 - **Edit details** in a song's menu changes its title, artist and album in the
   file itself. The new file is checked before it replaces the old one, and the
   audio stays as it is.

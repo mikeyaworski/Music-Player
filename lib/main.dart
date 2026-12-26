@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_model.dart';
+import 'car.dart';
 import 'core/shortcuts.dart';
 import 'ui/home.dart';
 import 'ui/theme.dart';
@@ -9,7 +12,9 @@ import 'ui/welcome.dart';
 
 Future<void> main() async {
   InstantBinding();
-  runApp(MusicApp(app: await AppModel.load()));
+  final app = await AppModel.load();
+  if (Platform.isAndroid) CarBrowser(app).attach();
+  runApp(MusicApp(app: app));
 }
 
 /// Tells Flutter that the user wants no animations, which makes menus, dialogs,

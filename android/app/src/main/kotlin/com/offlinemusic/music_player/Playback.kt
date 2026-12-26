@@ -22,8 +22,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -39,8 +39,9 @@ import kotlin.math.pow
  */
 @OptIn(UnstableApi::class)
 object Playback {
-    private lateinit var context: Context
-    private lateinit var channel: MethodChannel
+    /** Set as the app starts, which may be without the Dart side. */
+    lateinit var context: Context
+    private var channel: MethodChannel? = null
     private val main = Handler(Looper.getMainLooper())
     private var controller: ListenableFuture<MediaController>? = null
 
@@ -66,9 +67,11 @@ object Playback {
     /** What the lock screen and headsets control. Next and previous go to Dart. */
     val sessionPlayer: Player by lazy { SessionPlayer(exo) }
 
-    fun attach(context: Context, messenger: BinaryMessenger) {
-        this.context = context
-        channel = MethodChannel(messenger, "music_player/player")
+    fun attach(messenger: BinaryMessenger) {
+        channel = MethodChannel(messenger, "music_player/player").also(::handleCalls)
+    }
+
+    private fun handleCalls(channel: MethodChannel) {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "open" -> {
@@ -167,7 +170,9 @@ object Playback {
         )
         .build()
 
-    private fun send(method: String, args: Any? = null) = channel.invokeMethod(method, args)
+    private fun send(method: String, args: Any? = null) {
+        channel?.invokeMethod(method, args)
+    }
 
     private fun sendPosition() = send("position", exo.currentPosition.toInt())
 
@@ -272,6 +277,32 @@ object Playback {
                 .build()
         }
 
+        /** A choice made in the car is on its way to Dart, which then plays it. */
+        private var picking = false
+
+        override fun handleSetMediaItems(
+            mediaItems: List<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<*> {
+            val item = mediaItems.getOrNull(max(startIndex, 0))
+                ?: return Futures.immediateVoidFuture()
+            picking = true
+            CarLibrary.pick(item) { picking = false }
+            return Futures.immediateVoidFuture()
+        }
+
+        // These follow a choice right away, and would continue the old song.
+        override fun handlePrepare(): ListenableFuture<*> =
+            if (picking) Futures.immediateVoidFuture() else super.handlePrepare()
+
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> =
+            if (picking && playWhenReady) {
+                Futures.immediateVoidFuture()
+            } else {
+                super.handleSetPlayWhenReady(playWhenReady)
+            }
+
         override fun handleSeek(
             mediaItemIndex: Int,
             positionMs: Long,
@@ -293,12 +324,12 @@ object Playback {
 
 /** Keeps playback alive in the background and provides the media notification. */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
+class PlaybackService : MediaLibraryService() {
+    private var session: MediaLibrarySession? = null
 
     override fun onCreate() {
         super.onCreate()
-        val builder = MediaSession.Builder(this, Playback.sessionPlayer)
+        val builder = MediaLibrarySession.Builder(this, Playback.sessionPlayer, CarLibrary)
             .setBitmapLoader(NoArtwork)
         // Not the launcher's entry, as that is another one after the icon changed.
         val open = Intent(this, PlayerActivity::class.java)
@@ -309,11 +340,13 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE),
         )
         session = builder.build()
+        CarLibrary.session = session
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        CarLibrary.session = null
         session?.release()
         session = null
         super.onDestroy()
