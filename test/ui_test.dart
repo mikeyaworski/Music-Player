@@ -1304,6 +1304,10 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Already downloaded:'), findsOneWidget);
     await shot(t, 'later');
+    // Close to the name, however wide the window is.
+    final name = t.getRect(find.text('cafe del mar bjork'));
+    final remove = t.getRect(find.byTooltip('Remove').last);
+    expect(name.left - remove.right, inInclusiveRange(0, 24));
 
     // Only the names can be clicked, not the row around them.
     final typed = t.getRect(find.text('cafe del mar bjork'));

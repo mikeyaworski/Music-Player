@@ -94,6 +94,26 @@ class _LaterPageState extends State<LaterPage> {
   void _search(String song) =>
       AppScope.of(context).openLink(platform.youtubeSearch(song));
 
+  Widget _buttons(String song) {
+    final app = AppScope.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (platform.isDesktopWindows)
+          IconButton(
+            tooltip: 'Search and import',
+            icon: const Icon(Icons.search_rounded, size: 20),
+            onPressed: () => searchAndImport(context, song),
+          ),
+        IconButton(
+          tooltip: 'Remove',
+          icon: const Icon(Icons.close_rounded, size: 20),
+          onPressed: () => app.tryEdit(() => app.later.remove(song)),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -161,28 +181,16 @@ class _LaterPageState extends State<LaterPage> {
                             ),
                           ),
                           subtitle: _status(songs[i]),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (platform.isDesktopWindows)
-                                IconButton(
-                                  tooltip: 'Search and import',
-                                  icon: const Icon(
-                                    Icons.search_rounded,
-                                    size: 20,
-                                  ),
-                                  onPressed: () =>
-                                      searchAndImport(context, songs[i]),
-                                ),
-                              IconButton(
-                                tooltip: 'Remove',
-                                icon: const Icon(Icons.close_rounded, size: 20),
-                                onPressed: () => app.tryEdit(
-                                  () => app.later.remove(songs[i]),
-                                ),
-                              ),
-                            ],
-                          ),
+                          // Next to the name, as the other side can be far
+                          // away. On a phone it isn't.
+                          contentPadding: platform.isPhone
+                              ? null
+                              : const EdgeInsets.only(left: 4, right: 16),
+                          horizontalTitleGap: platform.isPhone ? null : 4,
+                          leading: platform.isPhone ? null : _buttons(songs[i]),
+                          trailing: platform.isPhone
+                              ? _buttons(songs[i])
+                              : null,
                         ),
                       ),
                     ),
