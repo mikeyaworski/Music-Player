@@ -17,9 +17,13 @@ class PlaylistEntry {
   /// "Artist - Title" as stored in the file; shown when the song is missing.
   final String label;
   final int seconds;
-  PlaylistEntry(this.path, {this.label = '', this.seconds = -1});
 
-  PlaylistEntry.of(Song s)
+  /// When it was put in the playlist, in UTC. Null for those from before the app
+  /// kept this, and from other programs.
+  final DateTime? added;
+  PlaylistEntry(this.path, {this.label = '', this.seconds = -1, this.added});
+
+  PlaylistEntry.of(Song s, {this.added})
     : path = s.path,
       label = s.artist.isEmpty ? s.title : '${s.artist} - ${s.title}',
       seconds = s.durationMs > 0 ? (s.durationMs / 1000).round() : -1;
@@ -91,11 +95,16 @@ String decodeM3u(List<int> bytes) {
 /// they are in the same folders as before.
 const archiveFolder = 'Archive';
 
+/// Starts the line with [PlaylistEntry.added]. Other players take it for a
+/// comment.
+const _addedTag = '#ADDED:';
+
 /// [place] is the folder of the file within the one for playlists.
 List<PlaylistEntry> parseM3u(String text, String root, [String place = '']) {
   final entries = <PlaylistEntry>[];
   final base = root.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
   var label = '', seconds = -1;
+  DateTime? added;
   if (text.startsWith('\ufeff')) text = text.substring(1);
   for (final raw in text.split(RegExp(r'\r\n|\r|\n'))) {
     final line = raw.trimRight();
@@ -105,6 +114,9 @@ List<PlaylistEntry> parseM3u(String text, String root, [String place = '']) {
       if (m != null) {
         seconds = int.parse(m.group(1)!);
         label = m.group(2)!.trim();
+      } else if (line.startsWith(_addedTag)) {
+        added = DateTime.tryParse(line.substring(_addedTag.length).trim())
+            ?.toUtc();
       }
       continue;
     }
@@ -113,10 +125,12 @@ List<PlaylistEntry> parseM3u(String text, String root, [String place = '']) {
         _resolve(line, base, place),
         label: label,
         seconds: seconds,
+        added: added,
       ),
     );
     label = '';
     seconds = -1;
+    added = null;
   }
   return entries;
 }
@@ -146,6 +160,10 @@ String formatM3u(List<PlaylistEntry> entries, [String place = '']) {
   final up = '../' * (place.isEmpty ? 1 : place.split('/').length + 1);
   final out = StringBuffer('#EXTM3U\n');
   for (final e in entries) {
+    // First, as some players want the next line right before the song.
+    if (e.added case final added?) {
+      out.write('$_addedTag${added.toIso8601String()}\n');
+    }
     if (e.label.isNotEmpty || e.seconds >= 0) {
       final label = e.label.replaceAll(RegExp(r'[\r\n]+'), ' ');
       out.write('#EXTINF:${e.seconds},$label\n');
@@ -255,7 +273,9 @@ class PlaylistStore extends ChangeNotifier {
         // It may have been added by hand already.
         list.removeWhere((e) => same(e, to));
         for (var i = 0; i < list.length; i++) {
-          if (same(list[i], from)) list[i] = PlaylistEntry.of(to);
+          if (same(list[i], from)) {
+            list[i] = PlaylistEntry.of(to, added: list[i].added);
+          }
         }
       });
     }
@@ -641,15 +661,24 @@ class PlaylistStore extends ChangeNotifier {
     reload();
   }
 
-  /// The songs that [list] lacks, each once.
-  static List<PlaylistEntry> _missingFrom(
-    List<PlaylistEntry> list,
-    List<Song> songs,
-  ) {
+  /// Tests set the clock.
+  DateTime Function() now = DateTime.now;
+
+  /// The songs that [list] lacks, each once, as added now.
+  List<PlaylistEntry> _missingFrom(List<PlaylistEntry> list, List<Song> songs) {
     final have = {for (final e in list) e.path};
+    final time = now().toUtc();
+    final second = DateTime.utc(
+      time.year,
+      time.month,
+      time.day, //
+      time.hour,
+      time.minute,
+      time.second,
+    );
     return [
       for (final s in songs)
-        if (have.add(s.path)) PlaylistEntry.of(s),
+        if (have.add(s.path)) PlaylistEntry.of(s, added: second),
     ];
   }
 

@@ -23,12 +23,14 @@ void main() {
   });
 
   test('writes relative, portable paths', () {
+    store.now = () => DateTime.utc(2026, 3, 4, 5, 6, 7, 89);
     store.create('Mix', [
       Song(path: 'Björk/a #1.mp3', title: 'A', artist: 'B', durationMs: 61000),
     ]);
     expect(
       file('Mix.m3u8').readAsStringSync(),
-      '#EXTM3U\n#EXTINF:61,B - A\n../Björk/a #1.mp3\n',
+      '#EXTM3U\n#ADDED:2026-03-04T05:06:07.000Z\n'
+      '#EXTINF:61,B - A\n../Björk/a #1.mp3\n',
     );
     expect(paths('Mix'), ['Björk/a #1.mp3']);
   });
@@ -49,6 +51,29 @@ void main() {
       parseM3u(formatM3u(entries), 'C:/Music').map((e) => e.path),
       entries.map((e) => e.path),
     );
+  });
+
+  test('keeps when songs were added', () {
+    DateTime? added(String path) =>
+        store.named('Mix')!.entries.firstWhere((e) => e.path == path).added;
+    Directory('${dir.path}/Playlists').createSync();
+    file('Mix.m3u8')
+        .writeAsStringSync('#ADDED:nonsense\n../old.mp3\n../older.mp3\n');
+    store.reload();
+    final first = DateTime.utc(2026, 1, 2), second = DateTime.utc(2026, 2, 3);
+    store.now = () => first;
+    store.add(store.named('Mix')!, [song('a.mp3')]);
+    store.now = () => second;
+    store.add(store.named('Mix')!, [song('a.mp3'), song('b.mp3')]);
+    expect(added('old.mp3'), isNull);
+    expect(added('older.mp3'), isNull);
+    expect(added('a.mp3'), first);
+    expect(added('b.mp3'), second);
+    store.move(store.named('Mix')!, 2, 0);
+    store.moveToFolder(store.named('Mix')!, 'Folder');
+    store.replace(song('a.mp3'), song('better.mp3'));
+    expect(paths('Mix').first, 'better.mp3');
+    expect(added('better.mp3'), first);
   });
 
   test('an edit keeps changes that synced in unnoticed', () {

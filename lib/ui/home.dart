@@ -61,7 +61,17 @@ class _HomeState extends State<Home> {
   // Sorting a big library on every rebuild would be wasteful.
   List<Song>? _sortedFrom;
   SortBy? _sortedBy;
+  ColumnSort? _sortedColumn;
   List<Song> _sorted = const [];
+
+  /// The columns that lists were sorted by with a click, by the name of the
+  /// playlist, or null for all songs. This is only for looking and playing: it
+  /// isn't kept, and doesn't change the playlist.
+  final Map<String?, ColumnSort> _columns = {};
+
+  void _sortColumn(String? list, ColumnSort? sort) => setState(
+    () => sort == null ? _columns.remove(list) : _columns[list] = sort,
+  );
 
   @override
   void initState() {
@@ -785,7 +795,7 @@ class _HomeState extends State<Home> {
     Offset at,
   ) async {
     final screen = Overlay.of(context).context.size!;
-    final songs = [for (final e in p.entries) ?_app.library.find(e.path)];
+    final songs = [for (final r in _rowsOf(_app, p)) ?r.song];
     final action = await showMenu<VoidCallback>(
       popUpAnimationStyle: AnimationStyle.noAnimation,
       context: context,
@@ -913,8 +923,8 @@ class _HomeState extends State<Home> {
     final songs = switch (_tab) {
       _Tab.songs => _filtered(app),
       _Tab.playlists => [
-        for (final e in playlist?.entries ?? const <PlaylistEntry>[])
-          ?library.find(e.path),
+        if (playlist != null)
+          for (final r in _rowsOf(app, playlist)) ?r.song,
       ],
       _Tab.queue || _Tab.later => const <Song>[],
     };
@@ -1013,7 +1023,10 @@ class _HomeState extends State<Home> {
                     ),
                   ),
                 ),
-                if (_tab == _Tab.songs) _sortMenu(app),
+                if (playlist != null)
+                  _columnMenu(playlist)
+                else if (_tab == _Tab.songs)
+                  _sortMenu(app),
               ],
             ),
           ),
@@ -1058,7 +1071,10 @@ class _HomeState extends State<Home> {
     popUpAnimationStyle: AnimationStyle.noAnimation,
     tooltip: 'Sort',
     icon: const Icon(Icons.sort_rounded),
-    onSelected: app.setSort,
+    onSelected: (by) {
+      _sortColumn(null, null);
+      app.setSort(by);
+    },
     itemBuilder: (_) => [
       for (final (by, label) in const [
         (SortBy.title, 'Title'),
@@ -1068,11 +1084,80 @@ class _HomeState extends State<Home> {
       ])
         CheckedPopupMenuItem(
           value: by,
-          checked: by == app.sort.value,
+          checked: by == app.sort.value && _columns[null] == null,
           child: Text(label),
         ),
     ],
   );
+
+  /// The same as a click on a column's title, which narrow lists don't have.
+  Widget _columnMenu(Playlist playlist) {
+    final sort = _columns[playlist.name];
+    return PopupMenuButton<VoidCallback>(
+      popUpAnimationStyle: AnimationStyle.noAnimation,
+      tooltip: 'Sort',
+      icon: const Icon(Icons.sort_rounded),
+      onSelected: (choose) => choose(),
+      itemBuilder: (_) => [
+        CheckedPopupMenuItem(
+          value: () => _sortColumn(playlist.name, null),
+          checked: sort == null,
+          child: const Text('Playlist order'),
+        ),
+        for (final column in SongColumn.values)
+          CheckedPopupMenuItem(
+            value: () => _sortColumn(
+              playlist.name,
+              sort?.by == column
+                  ? (by: column, down: !sort!.down)
+                  : nextSort(null, column),
+            ),
+            checked: sort?.by == column,
+            child: Row(
+              children: [
+                Expanded(child: Text(column.label)),
+                if (sort?.by == column)
+                  Icon(
+                    sort!.down
+                        ? Icons.arrow_downward_rounded
+                        : Icons.arrow_upward_rounded,
+                    size: 18,
+                    semanticLabel: sort.down ? 'descending' : 'ascending',
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// All rows of a playlist, in the order they are shown.
+  List<SongRow> _rowsOf(AppModel app, Playlist playlist) {
+    final rows = <SongRow>[], copies = <String, int>{};
+    for (final (i, e) in playlist.entries.indexed) {
+      final song = app.library.find(e.path);
+      final copy = copies.update(
+        song?.path ?? e.path,
+        (n) => n + 1,
+        ifAbsent: () => 0,
+      );
+      rows.add(
+        song == null
+            ? SongRow.missing(e, i, copy: copy)
+            : SongRow(song, i, copy: copy, added: e.added),
+      );
+    }
+    final sort = _columns[playlist.name];
+    if (sort == null) return rows;
+    return sortByColumn(
+      rows,
+      sort,
+      song: (r) => r.song,
+      title: (r) => r.title,
+      length: app.loudness.lengthOf,
+      added: (r) => r.added,
+    );
+  }
 
   Widget _libraryMenu(BuildContext context, AppModel app) =>
       PopupMenuButton<VoidCallback>(
@@ -1160,8 +1245,21 @@ class _HomeState extends State<Home> {
 
   List<Song> _filtered(AppModel app) {
     final all = app.library.songs, by = app.sort.value;
-    if (!identical(all, _sortedFrom) || by != _sortedBy) {
+    final column = _columns[null];
+    if (!identical(all, _sortedFrom) ||
+        by != _sortedBy ||
+        column != _sortedColumn) {
       _sorted = sortSongs(all, by);
+      if (column != null) {
+        _sorted = sortByColumn(
+          _sorted,
+          column,
+          song: (s) => s,
+          title: (s) => s.title,
+          length: app.loudness.lengthOf,
+        );
+      }
+      _sortedColumn = column;
       _sortedFrom = all;
       _sortedBy = by;
     }
@@ -1196,6 +1294,8 @@ class _HomeState extends State<Home> {
           onSearch: _show,
           rows: shown,
           all: identical(songs, _sorted) ? shown : rows(_sorted),
+          sort: _columns[null],
+          onSort: (sort) => _sortColumn(null, sort),
           empty: Text(
             _search.text.isNotEmpty
                 ? 'No songs match your search.'
@@ -1217,25 +1317,19 @@ class _HomeState extends State<Home> {
               : const Center(child: Text('Choose a playlist.'));
         }
         final search = SongSearch(_search.text);
-        final all = <SongRow>[], rows = <SongRow>[];
-        final copies = <String, int>{};
-        for (var i = 0; i < playlist.entries.length; i++) {
-          final e = playlist.entries[i], song = app.library.find(e.path);
-          final copy = copies.update(
-            song?.path ?? e.path,
-            (n) => n + 1,
-            ifAbsent: () => 0,
-          );
-          final row = song == null
-              ? SongRow.missing(e, i, copy)
-              : SongRow(song, i, copy);
-          all.add(row);
-          if (song == null
-              ? search.matchesLabel('${e.label} ${e.path}')
-              : search.matches(song)) {
-            rows.add(row);
-          }
-        }
+        final all = _rowsOf(app, playlist);
+        final rows = [
+          for (final r in all)
+            if (switch (r.song) {
+              final song? => search.matches(song),
+              null => search.matchesLabel(
+                '${playlist.entries[r.index].label} '
+                '${playlist.entries[r.index].path}',
+              ),
+            })
+              r,
+        ];
+        final sort = _columns[playlist.name];
         return SongList(
           key: ValueKey('playlist ${playlist.name}'),
           keys: _list,
@@ -1243,7 +1337,9 @@ class _HomeState extends State<Home> {
           rows: rows,
           all: all,
           playlist: playlist,
-          reorderable: search.isEmpty,
+          reorderable: search.isEmpty && sort == null,
+          sort: sort,
+          onSort: (sort) => _sortColumn(playlist.name, sort),
           empty: Text(
             search.isEmpty
                 ? 'Nothing here yet. Use a song\'s menu to add it.'

@@ -25,12 +25,16 @@ class SongRow {
   /// Stays the same when the list is searched, sorted or changed.
   final String key;
 
+  /// When it was put in the playlist, if that is known.
+  final DateTime? added;
+
   /// [copy] counts up if a playlist file has the same song several times.
-  SongRow(Song this.song, this.index, [int copy = 0])
+  SongRow(Song this.song, this.index, {int copy = 0, this.added})
     : title = song.title,
       key = '$copy ${song.path}';
-  SongRow.missing(PlaylistEntry e, this.index, [int copy = 0])
+  SongRow.missing(PlaylistEntry e, this.index, {int copy = 0})
     : song = null,
+      added = e.added,
       title = e.label.isNotEmpty ? e.label : baseTitle(e.path),
       key = '$copy ${e.path}';
 }
@@ -64,6 +68,10 @@ class SongList extends StatefulWidget {
   final bool reorderable;
   final Widget empty;
 
+  /// What the rows are sorted by, if it isn't the list's own order.
+  final ColumnSort? sort;
+  final void Function(ColumnSort?) onSort;
+
   /// Called with a search when an artist or album is clicked.
   final void Function(String query) onSearch;
   const SongList({
@@ -73,6 +81,8 @@ class SongList extends StatefulWidget {
     required this.all,
     required this.onSearch,
     required this.empty,
+    required this.sort,
+    required this.onSort,
     this.playlist,
     this.reorderable = false,
   });
@@ -118,6 +128,11 @@ class _SongListState extends State<SongList> {
     super.didUpdateWidget(old);
     _chosenCache = null;
     if (old.playlist?.name != widget.playlist?.name) _forget();
+    if (old.sort != widget.sort) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
     // Songs that are gone would come back selected.
     if (_selected.isNotEmpty) {
       _selected.retainAll({for (final r in widget.all) r.key});
@@ -296,6 +311,8 @@ class _SongListState extends State<SongList> {
           app.say(
             widget.playlist == null
                 ? 'Only songs in a playlist can be moved'
+                : widget.sort != null
+                ? 'Go back to the playlist\'s own order to move songs'
                 : 'Clear the search to move songs',
           );
         }
@@ -449,9 +466,10 @@ class _SongListState extends State<SongList> {
               return LayoutBuilder(
                 builder: (context, size) {
                   final wide = size.maxWidth >= 640;
+                  final dates = widget.playlist != null && size.maxWidth >= 780;
                   final extent = _extent = wide ? 46.0 : 60.0;
                   Widget row(BuildContext _, int i) =>
-                      _row(context, i, wide, playing);
+                      _row(context, i, wide, dates, playing);
                   final list = Scrollbar(
                     key: _listKey,
                     controller: _scroll,
@@ -481,7 +499,11 @@ class _SongListState extends State<SongList> {
                   if (!wide) return list;
                   return Column(
                     children: [
-                      const _ColumnTitles(),
+                      _ColumnTitles(
+                        dates: dates,
+                        sort: widget.sort,
+                        onSort: widget.onSort,
+                      ),
                       Expanded(child: list),
                     ],
                   );
@@ -559,7 +581,13 @@ class _SongListState extends State<SongList> {
     );
   }
 
-  Widget _row(BuildContext context, int i, bool wide, String? current) {
+  Widget _row(
+    BuildContext context,
+    int i,
+    bool wide,
+    bool dates,
+    String? current,
+  ) {
     final row = widget.rows[i], player = AppScope.of(context).player;
     final isCurrent = row.song != null && row.song!.path == current;
     final child = _Row(
@@ -567,6 +595,7 @@ class _SongListState extends State<SongList> {
       row: row,
       number: i + 1,
       wide: wide,
+      dates: dates,
       mouse: _mouse,
       picking: _picking,
       selected: _selected.contains(row.key),
@@ -640,6 +669,7 @@ Widget _columns({
   required Widget title,
   required Widget artist,
   required Widget album,
+  required Widget? added,
   required Widget like,
   required Widget time,
   required Widget actions,
@@ -652,6 +682,10 @@ Widget _columns({
     Expanded(flex: 3, child: artist),
     const SizedBox(width: 16),
     Expanded(flex: 3, child: album),
+    if (added != null) ...[
+      const SizedBox(width: 16),
+      SizedBox(width: 100, child: added),
+    ],
     SizedBox(width: 44, child: Center(child: like)),
     SizedBox(
       width: 52,
@@ -664,14 +698,74 @@ Widget _columns({
   ],
 );
 
+/// The same everywhere, whatever order a country has for dates.
+String _day(DateTime? time) =>
+    time?.toLocal().toIso8601String().substring(0, 10) ?? '';
+
+/// The titles of the columns. A click sorts by one.
 class _ColumnTitles extends StatelessWidget {
-  const _ColumnTitles();
+  final bool dates;
+  final ColumnSort? sort;
+  final void Function(ColumnSort?) onSort;
+  const _ColumnTitles({
+    required this.dates,
+    required this.sort,
+    required this.onSort,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall!
-        .copyWith(color: Grays.faint);
-    Widget t(String s) => Text(s, style: style);
+    final style = Theme.of(context).textTheme.bodySmall!;
+    Widget t(SongColumn column) {
+      final on = sort?.by == column;
+      final color = on ? Grays.text : Grays.faint;
+      return Align(
+        alignment: column == SongColumn.length
+            ? Alignment.centerRight
+            : Alignment.centerLeft,
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(4),
+            onTap: () => onSort(nextSort(sort, column)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (column == SongColumn.length)
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 16,
+                      color: color,
+                      semanticLabel: column.label,
+                    )
+                  else
+                    Flexible(
+                      child: Text(
+                        column.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style.copyWith(color: color),
+                      ),
+                    ),
+                  if (on)
+                    Icon(
+                      sort!.down
+                          ? Icons.arrow_downward_rounded
+                          : Icons.arrow_upward_rounded,
+                      size: 14,
+                      color: color,
+                      semanticLabel: sort!.down ? 'descending' : 'ascending',
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       height: 30,
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
@@ -679,17 +773,13 @@ class _ColumnTitles extends StatelessWidget {
         border: Border(bottom: BorderSide(color: Grays.hover)),
       ),
       child: _columns(
-        number: t('#'),
-        title: t('Title'),
-        artist: t('Artist'),
-        album: t('Album'),
+        number: Text('#', style: style.copyWith(color: Grays.faint)),
+        title: t(SongColumn.title),
+        artist: t(SongColumn.artist),
+        album: t(SongColumn.album),
+        added: dates ? t(SongColumn.added) : null,
         like: const SizedBox.shrink(),
-        time: const Icon(
-          Icons.schedule_rounded,
-          size: 16,
-          color: Grays.faint,
-          semanticLabel: 'Length',
-        ),
+        time: t(SongColumn.length),
         actions: const SizedBox.shrink(),
       ),
     );
@@ -699,7 +789,7 @@ class _ColumnTitles extends StatelessWidget {
 class _Row extends StatefulWidget {
   final SongRow row;
   final int number;
-  final bool wide, mouse, picking, selected, current, playing;
+  final bool wide, dates, mouse, picking, selected, current, playing;
   final int? dragIndex;
   final VoidCallback onTap, onPlay;
   final void Function(Offset) onMenu;
@@ -709,6 +799,7 @@ class _Row extends StatefulWidget {
     required this.row,
     required this.number,
     required this.wide,
+    required this.dates,
     required this.mouse,
     required this.picking,
     required this.selected,
@@ -866,6 +957,7 @@ class _RowState extends State<_Row> {
                   title: title,
                   artist: links(album: false),
                   album: links(artist: false),
+                  added: w.dates ? cell(_day(w.row.added)) : null,
                   like: song == null
                       ? const SizedBox.shrink()
                       : LikeButton(song, size: 18, compact: true),

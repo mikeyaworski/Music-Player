@@ -711,6 +711,71 @@ List<Song> sortSongs(List<Song> songs, SortBy by) {
   });
 }
 
+/// What a list can be sorted by with a click, for as long as the app runs.
+enum SongColumn {
+  title('Title'),
+  artist('Artist'),
+  album('Album'),
+  added('Date added'),
+  length('Length');
+
+  final String label;
+  const SongColumn(this.label);
+}
+
+typedef ColumnSort = ({SongColumn by, bool down});
+
+/// What a click on [column] changes the sorting to: one way, then the other,
+/// then back to the list's own order. The newest come first.
+ColumnSort? nextSort(ColumnSort? now, SongColumn column) {
+  final first = column == SongColumn.added;
+  if (now?.by != column) return (by: column, down: first);
+  return now!.down == first ? (by: column, down: !first) : null;
+}
+
+/// Sorts rows that may lack a song. Those where the column is empty go last
+/// either way, and equal ones stay in the order they were in, except that an
+/// artist's albums stay together, and their songs in order.
+List<T> sortByColumn<T>(
+  List<T> rows,
+  ColumnSort sort, {
+  required Song? Function(T) song,
+  required String Function(T) title,
+  required int Function(Song) length,
+  DateTime? Function(T)? added,
+}) {
+  Comparable<Object>? key(T row) {
+    final s = song(row);
+    final key = switch (sort.by) {
+      SongColumn.title => s?.titleKey ?? fold(title(row)),
+      SongColumn.artist => s?.artistKey,
+      SongColumn.album => s?.albumKey,
+      SongColumn.added => added?.call(row)?.millisecondsSinceEpoch,
+      SongColumn.length => s == null || s.durationMs == 0 ? null : length(s),
+    };
+    return key == '' ? null : key as Comparable<Object>?;
+  }
+
+  final keyed = [for (final (i, r) in rows.indexed) (i, r, key(r))];
+  keyed.sort((a, b) {
+    final (i, x, p) = a;
+    final (j, y, q) = b;
+    if (p == null || q == null) {
+      if (p != null) return -1;
+      return q != null ? 1 : i.compareTo(j);
+    }
+    var c = sort.down ? q.compareTo(p) : p.compareTo(q);
+    if (sort.by == SongColumn.artist || sort.by == SongColumn.album) {
+      final s = song(x)!, t = song(y)!;
+      if (c == 0) c = s.albumKey.compareTo(t.albumKey);
+      if (c == 0) c = s.disc.compareTo(t.disc);
+      if (c == 0) c = s.track.compareTo(t.track);
+    }
+    return c == 0 ? i.compareTo(j) : c;
+  });
+  return [for (final (_, r, _) in keyed) r];
+}
+
 /// What was typed into a search box: words that must all occur in the song,
 /// or `artist:name` or `album:name` to look only there. With quotes, as in
 /// `artist:"name"`, it has to be the whole name and not just a part of it.

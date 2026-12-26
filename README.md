@@ -11,6 +11,12 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   merge the versions or keep one. The order you drag playlists into is kept in
   `order.txt` next to them. The heart on a song puts it in the playlist
   `Liked`, which is a file like the others.
+- **Sorting**: click a column's title to sort by it, again for the other way, and
+  a third time for the playlist's own order. The sort button does the same where
+  there are no columns. It is only for looking and playing: it doesn't change the
+  playlist, and is forgotten when the app closes. When a song was added is kept in
+  the playlist's file, in an `#ADDED:` line that other players skip. Songs added
+  before the app did this, or by another program, have no date and go last.
 - **Folders** group playlists, one level deep. They are folders on disk too, in
   `Playlists`. Drag a playlist onto one, or use **Move to folder…** in its menu.
   Folders can be dragged to any place among the playlists. Removing one keeps

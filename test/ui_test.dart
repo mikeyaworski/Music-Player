@@ -823,6 +823,83 @@ void main() {
     expect(entries('Long').indexOf('0.mp3'), 31);
   });
 
+  testWidgets('sorts a playlist by its columns without changing it', (t) async {
+    await start(t);
+    app.playlists.now = () => DateTime.utc(2020, 5, 6, 12);
+    app.playlists.add(app.playlists.named('Morning')!, [
+      app.library.find('One.mp3')!, // Its title is Café del Mar.
+    ]);
+    await t.tap(find.text('Morning'));
+    await t.pumpAndSettle();
+    List<String> shown() {
+      final names = ['Café del Mar', 'Two', 'Three', 'Four'];
+      double y(String name) => t.getTopLeft(find.text(name)).dy;
+      return names..sort((a, b) => y(a).compareTo(y(b)));
+    }
+
+    final file = File('${dir.path}/Playlists/Morning.m3u8');
+    final before = file.readAsStringSync();
+    final own = ['Two', 'Three', 'Four', 'Café del Mar'];
+    final byTitle = ['Café del Mar', 'Four', 'Three', 'Two'];
+    expect(shown(), own);
+    expect(find.text('2020-05-06'), findsOneWidget);
+
+    Future<void> click(String column) async {
+      await t.tap(find.text(column));
+      await t.pumpAndSettle();
+    }
+
+    await click('Title');
+    expect(shown(), byTitle);
+    await shot(t, 'sorted');
+    await click('Title');
+    expect(shown(), byTitle.reversed);
+    await click('Title');
+    expect(shown(), own);
+    await click('Date added'); // The newest first.
+    expect(shown(), own);
+    await click('Date added');
+    expect(shown(), ['Café del Mar', 'Two', 'Three', 'Four']);
+
+    // The others are sorted by themselves.
+    await t.tap(find.text('Songs').first);
+    await t.pumpAndSettle();
+    await click('Title');
+    await click('Title');
+    expect(shown(), byTitle.reversed);
+    await t.tap(find.text('Morning'));
+    await t.pumpAndSettle();
+    expect(shown(), ['Café del Mar', 'Two', 'Three', 'Four']);
+
+    // Playing follows what is shown, and songs can't be moved.
+    await click('Title');
+    await t.tap(find.byTooltip('Play all'));
+    await t.pumpAndSettle();
+    expect(app.player.current!.path, 'One.mp3');
+    app.player.clear();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Four'));
+    await press(t, LogicalKeyboardKey.arrowUp, ctrl: true);
+    expect(find.textContaining('own order to move songs'), findsOneWidget);
+    expect(file.readAsStringSync(), before);
+
+    // Removing takes out the right one.
+    await press(t, LogicalKeyboardKey.delete);
+    expect(entries('Morning'), ['Two.mp3', 'Three.mp3', 'One.mp3']);
+
+    // The menu does the same.
+    await t.tap(find.byTooltip('Sort'));
+    await t.pumpAndSettle();
+    await shot(t, 'sort_menu');
+    await t.tap(find.text('Playlist order'));
+    await t.pumpAndSettle();
+    expect(
+      t.getTopLeft(find.text('Two')).dy,
+      lessThan(t.getTopLeft(find.text('Café del Mar')).dy),
+    );
+    await finish(t);
+  });
+
   testWidgets('shortcuts act on the selected songs', (t) async {
     await start(t);
     await press(t, LogicalKeyboardKey.keyL, ctrl: true);
