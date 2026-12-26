@@ -6,6 +6,7 @@ import '../core/playlists.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
 import 'search_dialog.dart';
+import 'theme.dart';
 
 String count(int n) => n == 1 ? '1 song' : '$n songs';
 
@@ -17,22 +18,54 @@ String clock(int ms) {
       : '$mm:$ss';
 }
 
-/// Asks for a valid playlist name, used for creating and renaming.
-Future<String?> askPlaylistName(BuildContext context, {Playlist? renaming}) =>
-    showDialog<String>(
-      context: context,
-      builder: (_) => _NameDialog(renaming: renaming),
-    );
+/// Asks for a valid playlist name, used for creating and renaming. A new one
+/// can start out with a [suggestion].
+Future<String?> askPlaylistName(
+  BuildContext context, {
+  Playlist? renaming,
+  String suggestion = '',
+}) {
+  final store = AppScope.of(context).playlists;
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _NameDialog(
+      title: renaming == null ? 'New playlist' : 'Rename playlist',
+      action: renaming == null ? 'Create' : 'Rename',
+      initial: renaming?.name ?? suggestion,
+      problem: (name) => store.nameProblem(name, renaming: renaming),
+    ),
+  );
+}
+
+/// The same for a folder of playlists.
+Future<String?> askFolderName(BuildContext context, {String? renaming}) {
+  final store = AppScope.of(context).playlists;
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _NameDialog(
+      title: renaming == null ? 'New folder' : 'Rename folder',
+      action: renaming == null ? 'Create' : 'Rename',
+      initial: renaming ?? '',
+      problem: (name) => store.folderProblem(name, renaming: renaming),
+    ),
+  );
+}
 
 class _NameDialog extends StatefulWidget {
-  final Playlist? renaming;
-  const _NameDialog({this.renaming});
+  final String title, action, initial;
+  final String? Function(String name) problem;
+  const _NameDialog({
+    required this.title,
+    required this.action,
+    required this.initial,
+    required this.problem,
+  });
   @override
   State<_NameDialog> createState() => _NameDialogState();
 }
 
 class _NameDialogState extends State<_NameDialog> {
-  late final _text = TextEditingController(text: widget.renaming?.name);
+  late final _text = TextEditingController(text: widget.initial);
   String? _error;
 
   @override
@@ -43,8 +76,7 @@ class _NameDialogState extends State<_NameDialog> {
 
   void _submit() {
     final name = _text.text.trim();
-    final error = AppScope.of(context).playlists
-        .nameProblem(name, renaming: widget.renaming);
+    final error = widget.problem(name);
     if (error != null) {
       setState(() => _error = error);
     } else {
@@ -54,7 +86,7 @@ class _NameDialogState extends State<_NameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.renaming == null ? 'New playlist' : 'Rename playlist'),
+    title: Text(widget.title),
     content: TextField(
       controller: _text,
       autofocus: true,
@@ -66,12 +98,65 @@ class _NameDialogState extends State<_NameDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
-      FilledButton(
-        onPressed: _submit,
-        child: Text(widget.renaming == null ? 'Create' : 'Rename'),
-      ),
+      FilledButton(onPressed: _submit, child: Text(widget.action)),
     ],
   );
+}
+
+/// Lets the user choose the folder for [p], or make one for it.
+Future<void> moveToFolder(BuildContext context, Playlist p) async {
+  final app = AppScope.of(context);
+  Widget option(BuildContext context, IconData icon, String label, String? to) {
+    final here = to == p.folder;
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: here ? const Icon(Icons.check_rounded) : null,
+      selected: here,
+      onTap: () async {
+        final folder = to ?? await askFolderName(context);
+        if (folder != null && context.mounted) Navigator.pop(context, folder);
+      },
+    );
+  }
+
+  final folder = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Move "${p.name}" to'),
+      contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+      content: SizedBox(
+        width: 340,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            option(
+              context,
+              Icons.create_new_folder_outlined,
+              'New folder',
+              null,
+            ),
+            option(context, Icons.folder_off_outlined, 'No folder', ''),
+            for (final f in app.playlists.folders)
+              option(context, Icons.folder_outlined, f, f),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    ),
+  );
+  if (folder == null) return;
+  // It may have been moved or deleted on another device meanwhile.
+  final now = app.playlists.named(p.name);
+  if (now == null) return;
+  if (app.tryEdit(() => app.playlists.moveToFolder(now, folder))) {
+    app.setFolderOpen(folder, true);
+  }
 }
 
 /// What can be done with [songs] anywhere they are shown.
@@ -303,13 +388,27 @@ class _PlaylistsDialog extends StatefulWidget {
 class _PlaylistsDialogState extends State<_PlaylistsDialog> {
   /// What was ticked or unticked, by playlist name. Saved with Done.
   final Map<String, bool> _changes = {};
+  final _filter = TextEditingController();
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
 
   Future<void> _create() async {
     final app = AppScope.of(context);
-    final name = await askPlaylistName(context);
+    // Whoever searched for one that isn't there probably wants to make it.
+    final name = await askPlaylistName(
+      context,
+      suggestion: _filter.text.trim(),
+    );
     if (name == null || !mounted) return;
     if (app.tryEdit(() => app.playlists.create(name))) {
-      setState(() => _changes[name] = true);
+      setState(() {
+        _changes[name] = true;
+        _filter.clear();
+      });
     }
   }
 
@@ -328,9 +427,14 @@ class _PlaylistsDialogState extends State<_PlaylistsDialog> {
       value: now,
       title: Text(p.name),
       subtitle: Text(
-        before == null
-            ? 'Has $here of these ${songs.length} songs'
-            : count(p.entries.length),
+        [
+          before == null
+              ? 'Has $here of these ${songs.length} songs'
+              : count(p.entries.length),
+          if (p.folder.isNotEmpty) p.folder,
+        ].join(' · '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
       onChanged: (on) => setState(() {
         if (on == before) {
@@ -352,20 +456,54 @@ class _PlaylistsDialogState extends State<_PlaylistsDialog> {
         width: 340,
         child: ListenableBuilder(
           listenable: playlists,
-          builder: (_, _) => ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(
-                leading: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Icon(Icons.add_rounded),
+          builder: (_, _) {
+            final search = PlaylistSearch(_filter.text);
+            final all = playlists.playlists;
+            final shown = [
+              for (final p in all)
+                if (p.matches(search)) p,
+            ];
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: FilterField(
+                    controller: _filter,
+                    hint: 'Search playlists',
+                    // On a phone the keyboard would cover the list.
+                    autofocus: !platform.isPhone,
+                    onChanged: () => setState(() {}),
+                  ),
                 ),
-                title: const Text('New playlist'),
-                onTap: _create,
-              ),
-              for (final p in playlists.playlists) _tile(p),
-            ],
-          ),
+                Flexible(
+                  // As high as for all of them, so that the dialog doesn't
+                  // change size with every letter.
+                  child: SizedBox(
+                    height: 56 + 72.0 * all.length.clamp(1, 6),
+                    child: ListView(
+                      children: [
+                        ListTile(
+                          leading: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 8),
+                            child: Icon(Icons.add_rounded),
+                          ),
+                          title: const Text('New playlist'),
+                          onTap: _create,
+                        ),
+                        for (final p in shown) _tile(p),
+                        if (shown.isEmpty && !search.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text('No playlists match your search.'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
       actions: [
@@ -445,4 +583,67 @@ Future<void> resolveConflict(BuildContext context, PlaylistConflict c) async {
     ),
   );
   if (choice != null) app.tryEdit(() => choice(c));
+}
+
+/// A rounded search box with a button to clear it.
+class FilterField extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final String hint;
+  final bool autofocus;
+
+  /// Called for typing as well as for clearing.
+  final VoidCallback onChanged;
+  final VoidCallback? onSubmitted;
+  const FilterField({
+    super.key,
+    required this.controller,
+    this.focusNode,
+    required this.hint,
+    this.autofocus = false,
+    required this.onChanged,
+    this.onSubmitted,
+  });
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    focusNode: focusNode,
+    autofocus: autofocus,
+    onChanged: (_) => onChanged(),
+    onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
+    style: const TextStyle(fontSize: 14),
+    decoration: InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: Grays.hover,
+      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+      border: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(24)),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(24)),
+        borderSide: BorderSide(color: Grays.faint),
+      ),
+      prefixIcon: const Icon(
+        Icons.search_rounded,
+        size: 20,
+        color: Grays.faint,
+      ),
+      hintText: hint,
+      hintStyle: const TextStyle(color: Grays.faint),
+      suffixIcon: controller.text.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Clear search',
+              iconSize: 18,
+              onPressed: () {
+                controller.clear();
+                onChanged();
+              },
+              icon: const Icon(Icons.close_rounded),
+            ),
+    ),
+  );
 }

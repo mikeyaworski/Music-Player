@@ -38,7 +38,16 @@ class _HomeState extends State<Home> {
   _Tab _tab = _Tab.songs;
   String? _playlist; // Name of the open playlist.
   String? _renaming; // Name of the playlist being renamed in the list.
-  int? _dropAt; // The playlist that a dragged one would land in front of.
+  bool _archive = false; // Whether the archive is open.
+
+  /// Where a dragged playlist would land: a folder and a position in it.
+  (String, int)? _dropAt;
+
+  /// What the list of playlists is filtered by. In the sidebar the field for
+  /// it is only there while [_filtering].
+  final _filter = TextEditingController();
+  final _filterFocus = FocusNode();
+  bool _filtering = false;
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _list = SongListKeys();
@@ -61,6 +70,8 @@ class _HomeState extends State<Home> {
     if (_keysFrom.screenKeys == _onKey) _keysFrom.screenKeys = noScreenKeys;
     _search.dispose();
     _searchFocus.dispose();
+    _filter.dispose();
+    _filterFocus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -136,8 +147,19 @@ class _HomeState extends State<Home> {
   void _go(_Tab tab, [String? playlist]) => setState(() {
     _tab = tab;
     _playlist = playlist;
+    _archive = false;
     _search.clear();
   });
+
+  void _goArchive() {
+    _go(_Tab.playlists);
+    _archive = true;
+  }
+
+  /// From [playlist] or the archive to the list that it is in.
+  void _goBack(Playlist? playlist) => playlist != null && playlist.archived
+      ? _goArchive()
+      : _go(_Tab.playlists);
 
   /// Shows the songs that match, such as those of an artist.
   void _show(String query) {
@@ -207,7 +229,8 @@ class _HomeState extends State<Home> {
     return PopScope(
       canPop: _tab == _Tab.songs,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) _go(playlist != null ? _Tab.playlists : _Tab.songs);
+        if (popped) return;
+        playlist != null || _archive ? _goBack(playlist) : _go(_Tab.songs);
       },
       child: Scaffold(
         body: SafeArea(
@@ -284,68 +307,237 @@ class _HomeState extends State<Home> {
               ),
             ),
             IconButton(
+              tooltip: _filtering ? 'Close search' : 'Search playlists',
+              onPressed: _toggleFilter,
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              icon: Icon(
+                _filtering ? Icons.search_off_rounded : Icons.search_rounded,
+              ),
+            ),
+            _newFolderButton(context, compact: true),
+            IconButton(
               tooltip: 'New playlist',
               onPressed: () => _create(context),
+              visualDensity: VisualDensity.compact,
               iconSize: 20,
               icon: const Icon(Icons.add_rounded),
             ),
           ],
         ),
       ),
+      if (_filtering)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): _toggleFilter,
+            },
+            child: _filterField(),
+          ),
+        ),
       ..._playlistTiles(context),
     ],
   );
 
+  void _toggleFilter() {
+    setState(() {
+      _filtering = !_filtering;
+      _filter.clear();
+    });
+    if (!_filtering) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _filterFocus.requestFocus();
+    });
+  }
+
+  Widget _filterField() => FilterField(
+    controller: _filter,
+    focusNode: _filterFocus,
+    hint: 'Search playlists',
+    onChanged: () => setState(() {}),
+    onSubmitted: () {
+      final search = PlaylistSearch(_filter.text);
+      final first = _rows().whereType<Playlist>().firstOrNull;
+      if (first != null && !search.isEmpty) _go(_Tab.playlists, first.name);
+    },
+  );
+
+  /// The playlists that match, in the order they are shown. All of them, or
+  /// with [folder] those in it.
+  List<Playlist> _matching(String? folder, PlaylistSearch search) => [
+    for (final p in _app.playlists.playlists)
+      if ((folder == null || p.folder == folder) && p.matches(search)) p,
+  ];
+
+  /// What the list shows: names of folders, and playlists. Everything that
+  /// matches a search is shown, also from closed folders.
+  List<Object> _rows() {
+    final search = PlaylistSearch(_filter.text);
+    return [
+      for (final folder in _app.playlists.folders)
+        if (_matching(folder, search) case final inside
+            when search.isEmpty ||
+                inside.isNotEmpty ||
+                search.matches(folder)) ...[
+          folder,
+          if (_isOpen(folder)) ...inside,
+        ],
+      ..._matching('', search),
+    ];
+  }
+
+  bool _isOpen(String folder) =>
+      _filter.text.trim().isNotEmpty || !_app.closedFolders.contains(folder);
+
+  Widget _newFolderButton(BuildContext context, {bool compact = false}) =>
+      IconButton(
+        tooltip: 'New folder',
+        onPressed: () => _createFolder(context),
+        visualDensity: compact ? VisualDensity.compact : null,
+        iconSize: compact ? 20 : null,
+        icon: const Icon(Icons.create_new_folder_outlined),
+      );
+
   List<Widget> _playlistTiles(BuildContext context) {
-    final lists = _app.playlists.playlists;
+    final rows = _rows();
     return [
       ..._conflictTiles(context),
-      for (var i = 0; i < lists.length; i++) _playlistTile(context, i),
-      if (lists.isEmpty)
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text('No playlists yet.'),
+      for (final row in rows)
+        row is Playlist
+            ? _playlistTile(context, row)
+            : _folderTarget(context, row as String),
+      ..._listEnd(context, rows.isEmpty),
+    ];
+  }
+
+  /// What follows the playlists.
+  List<Widget> _listEnd(BuildContext context, bool empty) {
+    final archived = _app.playlists.archived;
+    final open = _archive || (_open(context)?.archived ?? false);
+    return [
+      if (empty)
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            _filter.text.trim().isNotEmpty
+                ? 'No playlists match your search.'
+                : archived.isEmpty
+                ? 'No playlists yet.'
+                : 'All playlists are in the archive.',
+          ),
+        ),
+      if (archived.isNotEmpty || open)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: _SideItem(
+            icon: Icons.archive_outlined,
+            label: 'Archive',
+            selected: open,
+            onTap: _goArchive,
+            trailing: Text(
+              '${archived.length}',
+              style: const TextStyle(color: Grays.faint),
+            ),
+          ),
         ),
     ];
   }
 
   /// The list of playlists on a phone, where a handle at the side moves them.
   Widget _phonePlaylists(BuildContext context) {
-    final lists = _app.playlists.playlists;
-    if (lists.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.all(8),
-        children: _playlistTiles(context),
-      );
-    }
+    final rows = _rows();
+    // Without seeing all of them, it isn't clear where one would land.
+    final movable = _filter.text.trim().isEmpty;
     return ReorderableListView.builder(
       padding: const EdgeInsets.all(8),
       buildDefaultDragHandles: false,
       header: Column(children: _conflictTiles(context)),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _listEnd(context, rows.isEmpty),
+      ),
+      itemCount: rows.length,
+      itemBuilder: (_, i) {
+        final row = rows[i];
+        if (row is! Playlist) {
+          return KeyedSubtree(
+            key: ValueKey('folder $row'),
+            child: _folderItem(context, row as String),
+          );
+        }
+        return KeyedSubtree(
+          key: ValueKey(row.name),
+          child: row.name == _renaming
+              ? _renameField(row)
+              : _sideItem(
+                  context,
+                  row,
+                  trailing: !movable
+                      ? null
+                      : ReorderableDragStartListener(
+                          index: i,
+                          child: const Padding(
+                            padding: EdgeInsets.all(10),
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              size: 20,
+                              color: Grays.faint,
+                              semanticLabel: 'Move',
+                            ),
+                          ),
+                        ),
+                ),
+        );
+      },
+      onReorderItem: (from, to) {
+        final moved = rows[from] as Playlist;
+        final others = [...rows]..removeAt(from);
+        final next = to < others.length ? others[to] : null;
+        final above = to > 0 ? others[to - 1] : null;
+        // Right in front of a playlist is in its folder. At the end of a
+        // folder, or right below its name, is in that one.
+        final folder = switch ((next, above)) {
+          (final Playlist p, _) => p.folder,
+          (_, final Playlist p) => p.folder,
+          (_, final String name) => name,
+          _ => '',
+        };
+        _app.tryEdit(
+          () => _app.playlists.movePlaylist(
+            moved.name,
+            folder: folder,
+            before: next is Playlist ? next.name : null,
+          ),
+        );
+      },
+    );
+  }
+
+  /// The archive, from where playlists can be brought back.
+  Widget _archivePage(BuildContext context) {
+    final lists = _app.playlists.archived;
+    if (lists.isEmpty) {
+      return const Center(child: Text('No playlists in the archive.'));
+    }
+    return ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       itemCount: lists.length,
-      itemBuilder: (_, i) => KeyedSubtree(
-        key: ValueKey(lists[i].name),
-        child: lists[i].name == _renaming
-            ? _renameField(lists[i])
+      itemBuilder: (_, i) {
+        final p = lists[i];
+        return p.name == _renaming
+            ? _renameField(p)
             : _sideItem(
                 context,
-                lists[i],
-                trailing: ReorderableDragStartListener(
-                  index: i,
-                  child: const Padding(
-                    padding: EdgeInsets.all(10),
-                    child: Icon(
-                      Icons.drag_handle_rounded,
-                      size: 20,
-                      color: Grays.faint,
-                      semanticLabel: 'Move',
-                    ),
-                  ),
+                p,
+                trailing: TextButton.icon(
+                  onPressed: () => _app.unarchivePlaylist(p),
+                  icon: const Icon(Icons.unarchive_outlined, size: 20),
+                  label: const Text('Restore'),
                 ),
-              ),
-      ),
-      onReorderItem: (from, to) =>
-          _app.tryEdit(() => _app.playlists.movePlaylist(lists[from].name, to)),
+              );
+      },
     );
   }
 
@@ -376,7 +568,11 @@ class _HomeState extends State<Home> {
     Widget? trailing,
   }) => _SideItem(
     label: p.name,
-    detail: count(p.entries.length),
+    detail: [
+      count(p.entries.length),
+      if (p.archived && p.folder.isNotEmpty) p.folder,
+    ].join(' · '),
+    indent: p.folder.isNotEmpty && !p.archived,
     selected: _tab == _Tab.playlists && p.name == _playlist,
     highlighted: highlighted,
     onTap: () => _go(_Tab.playlists, p.name),
@@ -384,9 +580,69 @@ class _HomeState extends State<Home> {
     trailing: trailing,
   );
 
+  Widget _folderItem(
+    BuildContext context,
+    String folder, {
+    bool highlighted = false,
+  }) {
+    final open = _isOpen(folder);
+    final n = _app.playlists.inFolder(folder).length;
+    return _SideItem(
+      icon: open ? Icons.folder_open_rounded : Icons.folder_rounded,
+      label: folder,
+      detail: n == 1 ? '1 playlist' : '$n playlists',
+      selected: false,
+      highlighted: highlighted,
+      onTap: () => setState(
+        () => _app.setFolderOpen(folder, _app.closedFolders.contains(folder)),
+      ),
+      onMenu: (at) => showActions(context, at, [
+        PopupMenuItem(
+          value: () => _create(context, folder),
+          child: const Text('New playlist here…'),
+        ),
+        PopupMenuItem(
+          value: () => _renameFolder(context, folder),
+          child: const Text('Rename…'),
+        ),
+        PopupMenuItem(
+          value: () => _app.tryEdit(
+            () => _app.playlists.removeFolder(folder),
+            n == 0 ? null : 'Folder removed. Its playlists are still here.',
+          ),
+          child: const Text('Remove folder'),
+        ),
+      ]),
+      trailing: Icon(
+        open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+        size: 20,
+        color: Grays.faint,
+        semanticLabel: open ? 'Close' : 'Open',
+      ),
+    );
+  }
+
+  /// A folder that takes playlists dropped onto it.
+  Widget _folderTarget(BuildContext context, String folder) =>
+      DragTarget<_PlaylistDrag>(
+        key: ValueKey('folder $folder'),
+        onWillAcceptWithDetails: (d) =>
+            _app.playlists.named(d.data.name)?.folder != folder,
+        onAcceptWithDetails: (d) {
+          final p = _app.playlists.named(d.data.name);
+          if (p == null) return;
+          _app.tryEdit(() => _app.playlists.moveToFolder(p, folder));
+        },
+        builder: (_, over, _) =>
+            _folderItem(context, folder, highlighted: over.isNotEmpty),
+      );
+
   /// Takes songs dropped onto it, and playlists dropped above or below it.
-  Widget _playlistTile(BuildContext context, int i) {
-    final lists = _app.playlists.playlists, p = lists[i];
+  Widget _playlistTile(BuildContext context, Playlist p) {
+    final folder = p.folder, lists = _app.playlists.inFolder(folder);
+    final i = lists.indexOf(p);
+    // Without seeing all of them, it isn't clear where one would land.
+    final movable = _filter.text.trim().isEmpty;
     if (p.name == _renaming) return _renameField(p);
     return Builder(
       key: ValueKey('playlist ${p.name}'),
@@ -396,12 +652,12 @@ class _HomeState extends State<Home> {
           onWillAcceptWithDetails: (d) => switch (d.data) {
             SongDrag(:final songs, :final playlist) =>
               songs.isNotEmpty && playlist != p.name,
-            _PlaylistDrag() => true,
+            _PlaylistDrag() => movable,
             _ => false,
           },
           onMove: (d) {
             if (d.data is! _PlaylistDrag) return;
-            final at = landing(d.offset);
+            final at = (folder, landing(d.offset));
             if (at != _dropAt) setState(() => _dropAt = at);
           },
           onLeave: (_) => setState(() => _dropAt = null),
@@ -411,19 +667,23 @@ class _HomeState extends State<Home> {
               case SongDrag(:final songs):
                 _app.addToPlaylist(p, songs);
               case _PlaylistDrag(:final name):
-                final from = lists.indexWhere((l) => l.name == name);
-                final at = landing(d.offset);
+                // In front of the next one that isn't itself.
+                final before = lists
+                    .skip(landing(d.offset))
+                    .where((l) => l.name != name)
+                    .firstOrNull;
                 _app.tryEdit(
                   () => _app.playlists.movePlaylist(
                     name,
-                    at > from ? at - 1 : at,
+                    folder: folder,
+                    before: before?.name,
                   ),
                 );
             }
           },
           builder: (_, over, _) => DropLine(
-            top: _dropAt == i,
-            bottom: _dropAt == i + 1 && i + 1 == lists.length,
+            top: _dropAt == (folder, i),
+            bottom: _dropAt == (folder, i + 1) && i + 1 == lists.length,
             child: DragItem(
               data: _PlaylistDrag(p.name),
               label: p.name,
@@ -472,6 +732,7 @@ class _HomeState extends State<Home> {
           value: () => setState(() => _renaming = p.name),
           child: const Text('Rename'),
         ),
+        ..._placeActions(context, p),
         PopupMenuItem(
           value: () => _delete(context, p),
           child: const Text('Delete…'),
@@ -480,6 +741,32 @@ class _HomeState extends State<Home> {
     );
     if (mounted) action?.call();
   }
+
+  /// The parts of a playlist's menu about where it is kept.
+  List<PopupMenuEntry<VoidCallback>> _placeActions(
+    BuildContext context,
+    Playlist p,
+  ) => p.archived
+      ? [
+          PopupMenuItem(
+            value: () => _app.unarchivePlaylist(p),
+            child: const Text('Restore from archive'),
+          ),
+        ]
+      : [
+          PopupMenuItem(
+            value: () => moveToFolder(context, p),
+            child: const Text('Move to folder…'),
+          ),
+          PopupMenuItem(
+            value: () {
+              if (_app.archivePlaylist(p) && _playlist == p.name) {
+                _go(_Tab.playlists);
+              }
+            },
+            child: const Text('Archive'),
+          ),
+        ];
 
   /// Returns what's wrong with [name], or null once the rename is settled.
   String? _finishRename(Playlist p, String? name) {
@@ -499,15 +786,39 @@ class _HomeState extends State<Home> {
     if (await confirmDelete(context, p) &&
         _app.tryEdit(() => _app.playlists.delete(p)) &&
         _playlist == p.name) {
-      _go(_Tab.playlists);
+      _goBack(p);
     }
   }
 
-  Future<void> _create(BuildContext context) async {
+  Future<void> _create(BuildContext context, [String folder = '']) async {
     final app = AppScope.of(context);
     final name = await askPlaylistName(context);
-    if (name != null && app.tryEdit(() => app.playlists.create(name))) {
+    if (name != null &&
+        app.tryEdit(() => app.playlists.create(name, const [], folder))) {
+      _filter.clear(); // It might not match.
+      app.setFolderOpen(folder, true);
       _go(_Tab.playlists, name);
+    }
+  }
+
+  Future<void> _createFolder(BuildContext context) async {
+    final app = AppScope.of(context);
+    final name = await askFolderName(context);
+    if (name != null && app.tryEdit(() => app.playlists.createFolder(name))) {
+      setState(_filter.clear);
+    }
+  }
+
+  Future<void> _renameFolder(BuildContext context, String folder) async {
+    final app = AppScope.of(context);
+    final name = await askFolderName(context, renaming: folder);
+    if (name == null || name == folder) return;
+    final open = !app.closedFolders.contains(folder);
+    if (app.tryEdit(() => app.playlists.renameFolder(folder, name))) {
+      setState(() {
+        app.setFolderOpen(folder, true);
+        app.setFolderOpen(name, open);
+      });
     }
   }
 
@@ -530,10 +841,12 @@ class _HomeState extends State<Home> {
       _Tab.queue || _Tab.later => const <Song>[],
     };
     final isList = _tab == _Tab.songs || playlist != null;
+    final inside = playlist != null || _archive; // Of the list of playlists.
     final title = Text(
       switch (_tab) {
         _Tab.songs => 'Songs',
-        _Tab.playlists => playlist?.name ?? 'Playlists',
+        _Tab.playlists =>
+          playlist?.name ?? (_archive ? 'Archive' : 'Playlists'),
         _Tab.queue => 'Queue',
         _Tab.later => 'Download later',
       },
@@ -556,26 +869,28 @@ class _HomeState extends State<Home> {
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
-            narrow && playlist != null ? 4 : (narrow ? 20 : 24),
+            narrow && inside ? 4 : (narrow ? 20 : 24),
             narrow ? 8 : 20,
             12,
             0,
           ),
           child: Row(
             children: [
-              if (narrow && playlist != null)
+              if (narrow && inside)
                 IconButton(
                   tooltip: 'Back',
-                  onPressed: () => _go(_Tab.playlists),
+                  onPressed: () => _goBack(playlist),
                   icon: const Icon(Icons.arrow_back_rounded),
                 ),
               Expanded(child: title),
-              if (_tab == _Tab.playlists && playlist == null)
+              if (_tab == _Tab.playlists && !inside) ...[
+                if (narrow) _newFolderButton(context),
                 IconButton(
                   tooltip: 'New playlist',
                   onPressed: () => _create(context),
                   icon: const Icon(Icons.add_rounded),
                 ),
+              ],
               if (app.updater case final updater?)
                 UpdateButton(updater, narrow: narrow),
               if (platform.isDesktopWindows) _importButton(context, app),
@@ -624,7 +939,12 @@ class _HomeState extends State<Home> {
               ],
             ),
           ),
-        ] else
+        ] else if (narrow && _tab == _Tab.playlists && !inside)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+            child: _filterField(),
+          )
+        else
           const SizedBox(height: 8),
         if (library.scanning)
           LinearProgressIndicator(
@@ -718,40 +1038,11 @@ class _HomeState extends State<Home> {
         ],
       );
 
-  Widget _searchField(Playlist? playlist) => TextField(
+  Widget _searchField(Playlist? playlist) => FilterField(
     controller: _search,
     focusNode: _searchFocus,
-    onChanged: (_) => setState(() {}),
-    style: const TextStyle(fontSize: 14),
-    decoration: InputDecoration(
-      isDense: true,
-      filled: true,
-      fillColor: Grays.hover,
-      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-      border: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(24)),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(24)),
-        borderSide: BorderSide(color: Grays.faint),
-      ),
-      prefixIcon: const Icon(
-        Icons.search_rounded,
-        size: 20,
-        color: Grays.faint,
-      ),
-      hintText: playlist == null ? 'Search songs' : 'Search playlist',
-      hintStyle: const TextStyle(color: Grays.faint),
-      suffixIcon: _search.text.isEmpty
-          ? null
-          : IconButton(
-              tooltip: 'Clear search',
-              iconSize: 18,
-              onPressed: () => setState(_search.clear),
-              icon: const Icon(Icons.close_rounded),
-            ),
-    ),
+    hint: playlist == null ? 'Search songs' : 'Search playlist',
+    onChanged: () => setState(() {}),
   );
 
   Widget _playlistMenu(
@@ -781,6 +1072,7 @@ class _HomeState extends State<Home> {
         },
         child: const Text('Rename…'),
       ),
+      ..._placeActions(context, p),
       PopupMenuItem(
         value: () => _delete(context, p),
         child: const Text('Delete…'),
@@ -836,6 +1128,7 @@ class _HomeState extends State<Home> {
         );
       case _Tab.playlists:
         if (playlist == null) {
+          if (_archive) return _archivePage(context);
           return narrow
               ? platform.isPhone
                     ? _phonePlaylists(context)
@@ -888,6 +1181,9 @@ class _SideItem extends StatelessWidget {
   final String label;
   final String? detail;
   final bool selected, highlighted;
+
+  /// Whether it is shown as being in the folder above it.
+  final bool indent;
   final VoidCallback onTap;
   final void Function(Offset)? onMenu;
   final Widget? trailing;
@@ -898,6 +1194,7 @@ class _SideItem extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.highlighted = false,
+    this.indent = false,
     this.onMenu,
     this.trailing,
   });
@@ -933,7 +1230,7 @@ class _SideItem extends StatelessWidget {
               ? null
               : (d) => onMenu!(d.globalPosition),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            padding: EdgeInsets.fromLTRB(indent ? 48 : 12, 9, 12, 9),
             child: Row(
               children: [
                 if (icon != null) ...[

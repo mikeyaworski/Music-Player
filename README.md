@@ -11,6 +11,13 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   merge the versions or keep one. The order you drag playlists into is kept in
   `order.txt` next to them. The heart on a song puts it in the playlist
   `Liked`, which is a file like the others.
+- **Folders** group playlists, one level deep. They are folders on disk too, in
+  `Playlists`. Drag a playlist onto one, or use **Move to folder…** in its menu.
+  Removing a folder keeps the playlists in it.
+- **Archive** in a playlist's menu puts it out of the way, in
+  `Playlists/Archive`. The archive is at the end of the list; playlists in it can
+  be played, and restored to the folder they were in. Devices need version 1.9 or
+  later to show playlists that are in a folder or the archive.
 - **Edit details** in a song's menu changes its title, artist and album in the
   file itself. The new file is checked before it replaces the old one, and the
   audio stays as it is.

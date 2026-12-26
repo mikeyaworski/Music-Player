@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'later.dart';
+import 'library.dart' show playlistFolder;
 import 'playlists.dart';
 import 'song.dart';
 import 'synced_file.dart';
@@ -12,6 +13,9 @@ import 'zip.dart';
 class Backup {
   /// In the order they are shown.
   final Map<String, List<PlaylistEntry>> playlists;
+
+  /// The folder within the one for playlists, for those that are in one.
+  final Map<String, String> places;
   final Map<String, dynamic> settings;
 
   /// The songs to download later.
@@ -22,6 +26,7 @@ class Backup {
 
   Backup({
     required this.playlists,
+    this.places = const {},
     this.settings = const {},
     this.later = const [],
     this.loudness = const {},
@@ -29,9 +34,16 @@ class Backup {
 
   Uint8List toZip() => writeZip({
     for (final MapEntry(key: name, value: entries) in playlists.entries)
-      'Playlists/$name.m3u8': utf8.encode(formatM3u(entries)),
+      if (places[name] case final place? when place.isNotEmpty)
+        '$playlistFolder/$place/$name.m3u8': utf8.encode(
+          formatM3u(entries, place),
+        )
+      else
+        '$playlistFolder/$name.m3u8': utf8.encode(formatM3u(entries)),
     if (playlists.isNotEmpty)
-      'Playlists/order.txt': utf8.encode('${playlists.keys.join('\n')}\n'),
+      '$playlistFolder/order.txt': utf8.encode(
+        '${playlists.keys.join('\n')}\n',
+      ),
     if (later.isNotEmpty)
       '$configFolder/${LaterList.fileName}': utf8.encode(
         '${later.join('\n')}\n',
@@ -44,7 +56,7 @@ class Backup {
   /// folder. Files are found by name alone, in case somebody repacked the ZIP
   /// with a folder around them.
   factory Backup.fromZip(Uint8List zip, String root) {
-    final lists = <String, List<PlaylistEntry>>{};
+    final lists = <String, List<PlaylistEntry>>{}, places = <String, String>{};
     var order = const <String>[], later = const <String>[];
     List<String> lines(Uint8List data) =>
         utf8.decode(data, allowMalformed: true).split(RegExp(r'[\r\n]+'));
@@ -55,7 +67,10 @@ class Backup {
       if (ext == 'm3u8' || ext == 'm3u') {
         final name = baseTitle(file);
         if (playlistNameProblem(name) != null) return;
-        lists.putIfAbsent(name, () => parseM3u(decodeM3u(data), root));
+        if (lists.containsKey(name)) return;
+        final place = _placeIn(path);
+        lists[name] = parseM3u(decodeM3u(data), root, place);
+        if (place.isNotEmpty) places[name] = place;
       } else if (file == 'order.txt') {
         order = lines(data);
       } else if (file == LaterList.fileName) {
@@ -76,10 +91,24 @@ class Backup {
       playlists: {
         for (final name in {...order, ...lists.keys}) name: ?lists[name],
       },
+      places: places,
       settings: settings ?? const {},
       later: later,
       loudness: loudness ?? const {},
     );
+  }
+
+  /// The folder of a playlist in the ZIP, or empty if it isn't one that the app
+  /// would make.
+  static String _placeIn(String path) {
+    final parts = path.split('/')..removeLast();
+    final inside = parts.sublist(parts.indexOf(playlistFolder) + 1);
+    if (inside.length == parts.length) return '';
+    final folders = inside.skip(inside.firstOrNull == archiveFolder ? 1 : 0);
+    return folders.length > 1 ||
+            folders.any((f) => playlistNameProblem(f) != null)
+        ? ''
+        : inside.join('/');
   }
 
   static Map<String, dynamic>? _json(Uint8List data) {

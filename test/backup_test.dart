@@ -105,6 +105,21 @@ void main() {
     expect(b.playlists.keys, unorderedEquals(['evil', 'worse']));
   });
 
+  test('keeps folders and the archive', () {
+    final b = Backup.fromZip(
+      Backup(
+        playlists: {'A': list('a'), 'B': list('b'), 'C': list('c')},
+        places: {'A': 'Gym', 'B': 'Archive/Gym', 'C': ''},
+      ).toZip(),
+      root,
+    );
+    store.restore(b.playlists, places: b.places, replace: false);
+    expect(store.named('A')!.place, 'Gym');
+    expect(store.named('B')!.place, 'Archive/Gym');
+    expect(store.named('C')!.place, '');
+    expect([paths('A'), paths('B'), paths('C')], ['a', 'b', 'c']);
+  });
+
   test('merging adds, replacing overwrites, neither deletes', () {
     final incoming = {'New': list('x'), 'mix': list('c b'), 'Same': list('s')};
     void reset() {

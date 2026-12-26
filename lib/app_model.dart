@@ -113,6 +113,9 @@ class AppModel {
       checkUpdates = j['checkUpdates'] as bool? ?? true;
       _ownMediaKeys = j['ownMediaKeys'] as bool;
       searchMusic = j['searchMusic'] as bool? ?? false;
+      closedFolders.addAll([
+        for (final f in j['closedFolders'] as List? ?? const []) '$f',
+      ]);
       if (j['replacing'] case [final String old, final String by]) {
         replacing.value = (original: old, replacement: by);
       }
@@ -142,6 +145,7 @@ class AppModel {
       'ownMediaKeys': _ownMediaKeys,
       'checkUpdates': checkUpdates,
       'searchMusic': searchMusic,
+      'closedFolders': [...closedFolders],
       if (replacing.value case final r?)
         'replacing': [r.original, r.replacement],
     }),
@@ -151,7 +155,8 @@ class AppModel {
   Uint8List makeBackup() {
     playlists.reload();
     return Backup(
-      playlists: {for (final p in playlists.playlists) p.name: p.entries},
+      playlists: {for (final p in playlists.all) p.name: p.entries},
+      places: {for (final p in playlists.all) p.name: p.place},
       settings: {
         'sort': sort.value.name,
         'accent': accent.value.name,
@@ -169,7 +174,7 @@ class AppModel {
   void restoreBackup(Backup b, {required bool replace}) {
     final n = b.playlists.length;
     final ok = tryEdit(() {
-      playlists.restore(b.playlists, replace: replace);
+      playlists.restore(b.playlists, places: b.places, replace: replace);
       later.add(b.later);
       if (b.settings['shortcuts'] case final Map<String, dynamic> keys) {
         shortcuts.restore({for (final e in keys.entries) e.key: '${e.value}'});
@@ -385,7 +390,7 @@ class AppModel {
     final r = replacingSongs;
     if (r == null) return;
     final ok = tryEdit(() {
-      for (final p in [...playlists.playlists]) {
+      for (final p in playlists.all) {
         if (PlaylistStore.countIn(p, [r.replacement]) > 0) {
           playlists.remove(p, [r.replacement]);
         }
@@ -564,6 +569,35 @@ class AppModel {
       _ => 'Added ${n(added)} to ${p.name}, $there already there',
     });
   }
+
+  /// The folders whose playlists are hidden in the list.
+  final Set<String> closedFolders = {};
+
+  void setFolderOpen(String folder, bool open) {
+    final changed = open
+        ? closedFolders.remove(folder)
+        : closedFolders.add(folder);
+    if (changed) _save();
+  }
+
+  bool archivePlaylist(Playlist p) {
+    final ok = tryEdit(() => playlists.archive(p));
+    if (ok) {
+      say(
+        'Archived ${p.name}',
+        undo: () {
+          final now = playlists.named(p.name);
+          if (now != null && now.archived) {
+            tryEdit(() => playlists.unarchive(now));
+          }
+        },
+      );
+    }
+    return ok;
+  }
+
+  void unarchivePlaylist(Playlist p) =>
+      tryEdit(() => playlists.unarchive(p), 'Restored ${p.name}');
 
   /// Puts [songs] in the playlists set to true and takes them out of those
   /// set to false.

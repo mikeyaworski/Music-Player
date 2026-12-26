@@ -93,13 +93,13 @@ void main() {
       store.create(n);
     }
     expect(names(), ['a', 'b', 'c']);
-    store.movePlaylist('a', 2);
+    store.movePlaylist('a');
     expect(names(), ['b', 'c', 'a']);
     store.rename(store.named('c')!, 'Z');
     expect(names(), ['b', 'Z', 'a']);
     store.create('0 new');
     expect(names(), ['b', 'Z', 'a', '0 new']);
-    store.movePlaylist('0 new', 0);
+    store.movePlaylist('0 new', before: 'b');
     store.delete(store.named('Z')!);
     store.reload();
     expect(names(), ['0 new', 'b', 'a']);
@@ -133,6 +133,129 @@ void main() {
     expect(paths('Road trip'), ['a.mp3', 'b.mp3']);
     store.addMissing('...', [song('a.mp3')]);
     expect(paths('Imported playlist'), ['a.mp3']);
+  });
+
+  group('folders and the archive', () {
+    List<String> names(List<Playlist> l) => [for (final p in l) p.name];
+
+    test('keep the paths in the files right', () {
+      store.create('Mix', [song('Rock/a.mp3')]);
+      store.moveToFolder(store.named('Mix')!, 'Gym');
+      expect(file('Mix.m3u8').existsSync(), isFalse);
+      expect(
+        file('Gym/Mix.m3u8').readAsStringSync(),
+        contains('\n../../Rock/a.mp3\n'),
+      );
+      expect(paths('Mix'), ['Rock/a.mp3']);
+      store.archive(store.named('Mix')!);
+      expect(
+        file('Archive/Gym/Mix.m3u8').readAsStringSync(),
+        contains('\n../../../Rock/a.mp3\n'),
+      );
+      expect(store.playlists, isEmpty);
+      expect(names(store.archived), ['Mix']);
+      expect(store.folders, ['Gym']);
+      expect(paths('Mix'), ['Rock/a.mp3']);
+      store.add(store.named('Mix')!, [song('b.mp3')]);
+      store.unarchive(store.named('Mix')!);
+      expect(store.named('Mix')!.folder, 'Gym');
+      expect(paths('Mix'), ['Rock/a.mp3', 'b.mp3']);
+      expect(file('Mix.m3u8').parent.parent.listSync(), hasLength(1));
+      expect(
+        Directory('${dir.path}/Playlists/Archive/Gym').existsSync(),
+        false,
+      );
+    });
+
+    test('are listed in order, also after a restore', () {
+      for (final n in ['a', 'b', 'c', 'd']) {
+        store.create(n);
+      }
+      store.movePlaylist('d', folder: 'Gym');
+      store.movePlaylist('c', folder: 'Gym', before: 'd');
+      expect(names(store.playlists), ['c', 'd', 'a', 'b']);
+      store.movePlaylist('b', before: 'a');
+      store.archive(store.named('b')!);
+      store.movePlaylist('d', folder: 'Gym', before: 'c');
+      store.unarchive(store.named('b')!);
+      expect(names(store.playlists), ['d', 'c', 'b', 'a']);
+      expect(names(store.inFolder('Gym')), ['d', 'c']);
+    });
+
+    test('can be renamed and removed without losing playlists', () {
+      store.create('a', [song('x')], 'Gym');
+      store.create('b', [song('y')], 'Gym');
+      store.archive(store.named('b')!);
+      store.renameFolder('Gym', 'Sport');
+      expect(store.folders, ['Sport']);
+      expect(store.named('b')!.folder, 'Sport');
+      expect(paths('b'), ['y']);
+      store.removeFolder('Sport');
+      expect(store.folders, isEmpty);
+      expect(store.named('a')!.folder, '');
+      expect(paths('a'), ['x']);
+      expect(store.named('b')!.archived, isTrue);
+      store.unarchive(store.named('b')!);
+      expect(names(store.playlists), ['a', 'b']);
+    });
+
+    test('names are only used once', () {
+      store.create('Mix', [song('a')], 'Gym');
+      expect(store.nameProblem('mix'), contains('already'));
+      store.archive(store.named('Mix')!);
+      expect(store.nameProblem('mix'), contains('archive'));
+      expect(store.folderProblem('gym'), isNotNull);
+      expect(store.folderProblem('archive'), isNotNull);
+      expect(store.folderProblem('Gym', renaming: 'Gym'), isNull);
+    });
+
+    test('importing into an archived playlist brings it back', () {
+      store.create('Mix', [song('a')]);
+      store.archive(store.named('Mix')!);
+      store.addMissing('Mix', [song('b')]);
+      expect(store.named('Mix')!.archived, isFalse);
+      expect(paths('Mix'), ['a', 'b']);
+    });
+
+    test('likes keep working while Liked is archived', () {
+      store.setLiked([song('a')], true);
+      store.archive(store.named('Liked')!);
+      store.setLiked([song('b')], true);
+      expect(store.isLiked(song('a')) && store.isLiked(song('b')), isTrue);
+      expect(store.named('Liked')!.archived, isTrue);
+    });
+
+    test('replacing a song reaches the archive', () {
+      store.create('Mix', [song('a')], 'Gym');
+      store.archive(store.named('Mix')!);
+      store.replace(song('a'), song('b'));
+      expect(paths('Mix'), ['b']);
+    });
+
+    test('a playlist moved here and changed elsewhere can be merged', () {
+      store.create('Mix', [song('a')], 'Gym');
+      file('Mix.m3u8').writeAsStringSync('../a\n../b\n'); // Synced back in.
+      store.reload();
+      expect(store.conflicts.single.name, 'Mix');
+      // Neither version may get lost by moving one over the other.
+      expect(
+        () => store.moveToFolder(store.named('Mix')!, 'Gym'),
+        throwsA(isA<FileSystemException>()),
+      );
+      store.resolveMerge(store.conflicts.single);
+      expect(store.conflicts, isEmpty);
+      expect(paths('Mix'), ['a', 'b']);
+    });
+
+    test('notices what another device does in a folder', () async {
+      store.createFolder('Gym');
+      file('Gym/New.m3u8').writeAsStringSync('../../a.mp3\n');
+      for (var i = 0; i < 50 && store.named('New') == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(paths('New'), ['a.mp3']);
+      expect(store.named('New')!.folder, 'Gym');
+    });
   });
 
   group('Syncthing conflicts', () {

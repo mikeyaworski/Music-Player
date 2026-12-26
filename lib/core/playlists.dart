@@ -29,11 +29,45 @@ class Playlist {
   final String name;
   final File file;
   final List<PlaylistEntry> entries;
-  Playlist(this.name, this.file, this.entries);
+
+  /// The folder it is grouped in, or empty. One in the archive remembers where
+  /// it was.
+  final String folder;
+  final bool archived;
+  Playlist(
+    this.name,
+    this.file,
+    this.entries, {
+    this.folder = '',
+    this.archived = false,
+  });
+
+  /// Where it is within the folder of playlists; empty for the top.
+  String get place => placeOf(folder, archived: archived);
+
+  static String placeOf(String folder, {bool archived = false}) =>
+      [if (archived) archiveFolder, if (folder.isNotEmpty) folder].join('/');
+
+  bool matches(PlaylistSearch search) => search.matches('$name $folder');
 }
 
-/// A second version of a playlist that Syncthing created because two devices
-/// changed it at the same time.
+/// Finds playlists by their name or folder: every word has to be in there.
+class PlaylistSearch {
+  final List<String> _words;
+  PlaylistSearch(String text)
+    : _words = fold(text).split(RegExp(r'\s+'))..removeWhere((w) => w.isEmpty);
+
+  bool get isEmpty => _words.isEmpty;
+
+  bool matches(String text) {
+    final folded = fold(text);
+    return _words.every(folded.contains);
+  }
+}
+
+/// A second version of a playlist, because two devices changed it at the same
+/// time. Syncthing keeps it next to the playlist, or if one of the devices moved
+/// the playlist to another folder, it is there under the same name.
 class PlaylistConflict {
   final String name;
   final File file;
@@ -53,7 +87,12 @@ String decodeM3u(List<int> bytes) {
   }
 }
 
-List<PlaylistEntry> parseM3u(String text, String root) {
+/// Folder in [playlistFolder] for playlists that are out of the way. Inside it
+/// they are in the same folders as before.
+const archiveFolder = 'Archive';
+
+/// [place] is the folder of the file within the one for playlists.
+List<PlaylistEntry> parseM3u(String text, String root, [String place = '']) {
   final entries = <PlaylistEntry>[];
   final base = root.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
   var label = '', seconds = -1;
@@ -70,7 +109,11 @@ List<PlaylistEntry> parseM3u(String text, String root) {
       continue;
     }
     entries.add(
-      PlaylistEntry(_resolve(line, base), label: label, seconds: seconds),
+      PlaylistEntry(
+        _resolve(line, base, place),
+        label: label,
+        seconds: seconds,
+      ),
     );
     label = '';
     seconds = -1;
@@ -78,16 +121,16 @@ List<PlaylistEntry> parseM3u(String text, String root) {
   return entries;
 }
 
-/// Turns a path written relative to the playlist folder into one relative to
+/// Turns a path written relative to the playlist's folder into one relative to
 /// the music folder.
-String _resolve(String line, String base) {
+String _resolve(String line, String base, String place) {
   if (line.contains('://')) return line;
   var p = line.replaceAll('\\', '/');
   if (p.toLowerCase().startsWith('${base.toLowerCase()}/')) {
     return p.substring(base.length + 1);
   }
   if (p.startsWith('/') || RegExp(r'^[A-Za-z]:/').hasMatch(p)) return p;
-  final parts = [playlistFolder];
+  final parts = [playlistFolder, if (place.isNotEmpty) ...place.split('/')];
   for (final part in p.split('/')) {
     if (part.isEmpty || part == '.') continue;
     if (part == '..' && parts.isNotEmpty && parts.last != '..') {
@@ -99,7 +142,8 @@ String _resolve(String line, String base) {
   return parts.join('/');
 }
 
-String formatM3u(List<PlaylistEntry> entries) {
+String formatM3u(List<PlaylistEntry> entries, [String place = '']) {
+  final up = '../' * (place.isEmpty ? 1 : place.split('/').length + 1);
   final out = StringBuffer('#EXTM3U\n');
   for (final e in entries) {
     if (e.label.isNotEmpty || e.seconds >= 0) {
@@ -110,7 +154,7 @@ String formatM3u(List<PlaylistEntry> entries) {
         e.path.contains('://') ||
         e.path.startsWith('/') ||
         RegExp(r'^[A-Za-z]:/').hasMatch(e.path);
-    out.write('${fixed ? '' : '../'}${e.path}\n');
+    out.write('${fixed ? '' : up}${e.path}\n');
   }
   return out.toString();
 }
@@ -135,18 +179,31 @@ String? playlistNameProblem(String name) {
   return null;
 }
 
-/// Playlists as plain .m3u8 files, one each, inside the music folder.
+/// Playlists as plain .m3u8 files, one each, inside the music folder. They can
+/// be in folders, one level deep. A name is only used once across all of them.
 class PlaylistStore extends ChangeNotifier {
   String? _root;
   Directory? _dir;
-  StreamSubscription<FileSystemEvent>? _watch;
+  final Map<String, StreamSubscription<FileSystemEvent>> _watches = {};
   Timer? _debounce;
 
+  /// In the order they are shown: those in folders first, then the others.
   List<Playlist> playlists = const [];
+  List<Playlist> archived = const [];
+  List<Playlist> get all => [...playlists, ...archived];
+
+  /// Also the empty ones, by name.
+  List<String> folders = const [];
+
+  List<Playlist> inFolder(String folder) => [
+    for (final p in playlists)
+      if (p.folder == folder) p,
+  ];
+
   List<PlaylistConflict> conflicts = const [];
 
-  Playlist? named(String name) =>
-      playlists.where((p) => p.name == name).firstOrNull;
+  /// Also finds archived ones.
+  Playlist? named(String name) => all.where((p) => p.name == name).firstOrNull;
 
   /// The playlist of liked songs: one like any other, made by the first like.
   /// Paths are compared like [Library.find] does.
@@ -156,8 +213,14 @@ class PlaylistStore extends ChangeNotifier {
   bool isLiked(Song s) => _liked.contains(s.path.toLowerCase());
 
   void setLiked(List<Song> songs, bool on) {
-    if (on) return addMissing(likedName, songs);
-    if (_sameName(likedName) case final p?) remove(p, songs);
+    final p = _sameName(likedName);
+    if (!on) {
+      if (p != null) remove(p, songs);
+    } else if (p == null) {
+      create(likedName, songs);
+    } else {
+      add(p, songs); // Stays in the archive if it is there.
+    }
   }
 
   /// How many of [songs] are in [p].
@@ -179,7 +242,7 @@ class PlaylistStore extends ChangeNotifier {
   void replace(Song from, Song to) {
     bool same(PlaylistEntry e, Song s) =>
         e.path.toLowerCase() == s.path.toLowerCase();
-    for (final p in [...playlists]) {
+    for (final p in all) {
       if (!p.entries.any((e) => same(e, from))) continue;
       _edit(p, (list) {
         // It may have been added by hand already.
@@ -195,58 +258,113 @@ class PlaylistStore extends ChangeNotifier {
     flush();
     _root = root;
     _dir = Directory(joinPath(root, playlistFolder));
-    _watch?.cancel();
-    _watch = null;
+    _stopWatching();
     reload();
   }
 
-  void _startWatching() {
-    if (_watch != null || !_dir!.existsSync()) return;
-    try {
-      _watch = _dir!.watch().listen(
-        (_) {
-          _debounce?.cancel();
-          _debounce = Timer(const Duration(milliseconds: 400), reload);
-        },
-        onError: (_) => _watch = null,
-        onDone: () => _watch = null,
-      );
-    } on FileSystemException {
-      // Not supported here; playlists still reload when the app is reopened.
+  /// Only these can watch a folder along with what is in it. A folder that is
+  /// watched itself couldn't be renamed on Windows.
+  static final _watchesAll = Platform.isWindows || Platform.isMacOS;
+
+  void _startWatching(List<Directory> places) {
+    final paths = {for (final d in places) d.path};
+    for (final gone in {..._watches.keys}.difference(paths)) {
+      _watches.remove(gone)!.cancel();
+    }
+    for (final d in places) {
+      if (_watches.containsKey(d.path)) continue;
+      try {
+        _watches[d.path] = d
+            .watch(recursive: _watchesAll)
+            .listen(
+              (_) {
+                _debounce?.cancel();
+                _debounce = Timer(const Duration(milliseconds: 400), reload);
+              },
+              onError: (_) => _watches.remove(d.path),
+              onDone: () => _watches.remove(d.path),
+            );
+      } on FileSystemException {
+        // Not supported here; playlists still reload when the app is reopened.
+      }
     }
   }
+
+  void _stopWatching() {
+    for (final w in _watches.values) {
+      w.cancel();
+    }
+    _watches.clear();
+  }
+
+  static String _lastPart(FileSystemEntity f) =>
+      f.path.replaceAll('\\', '/').split('/').last;
 
   void reload() {
     final dir = _dir;
     if (dir == null) return;
     if (_moves.isNotEmpty) return flush(); // Which reloads.
     final lists = <Playlist>[], clashes = <PlaylistConflict>[];
-    if (dir.existsSync()) {
-      final List<FileSystemEntity> found;
+    final groups = <String>[], watched = <Directory>[];
+
+    void readFile(File f, String folder, bool isArchive) {
+      final fileName = _lastPart(f);
+      final ext = fileName.split('.').last.toLowerCase();
+      if (fileName.startsWith('.') || ext != 'm3u8' && ext != 'm3u') return;
+      final stem = baseTitle(fileName);
+      final List<PlaylistEntry> entries;
       try {
-        found = dir.listSync(followLinks: false);
+        entries = _read(f);
       } on FileSystemException {
-        return; // Keep showing what we have.
+        // Being replaced by a sync right now: keep the old copy for now.
+        if (!lists.any((p) => p.name == stem)) {
+          lists.addAll(all.where((p) => p.file.path == f.path));
+        }
+        return;
       }
+      final clash = _conflictName.firstMatch(stem);
+      if (clash != null) {
+        clashes.add(PlaylistConflict(clash.group(1)!, f, entries));
+        return;
+      }
+      final p = Playlist(stem, f, entries, folder: folder, archived: isArchive);
+      final same = lists.where((l) => l.name == stem).firstOrNull;
+      if (same == null) {
+        lists.add(p);
+      } else if (same.place != p.place) {
+        clashes.add(PlaylistConflict(stem, f, entries));
+      }
+    }
+
+    void readFolder(Directory d, String folder, {bool isArchive = false}) {
+      final found = d.listSync(followLinks: false);
+      watched.add(d);
       for (final f in found.whereType<File>()) {
-        final fileName = f.path.replaceAll('\\', '/').split('/').last;
-        final ext = fileName.split('.').last.toLowerCase();
-        if (fileName.startsWith('.') || ext != 'm3u8' && ext != 'm3u') continue;
-        final stem = baseTitle(fileName);
-        final List<PlaylistEntry> entries;
-        try {
-          entries = _read(f);
-        } on FileSystemException {
-          // Being replaced by a sync right now: keep the old copy for now.
-          lists.addAll(playlists.where((p) => p.name == stem));
+        readFile(f, folder, isArchive);
+      }
+      if (folder.isNotEmpty) return;
+      final inside = [
+        for (final e in found.whereType<Directory>())
+          if (!_lastPart(e).startsWith('.')) (_lastPart(e), e),
+      ]..sort((a, b) => fold(a.$1).compareTo(fold(b.$1)));
+      Directory? archive;
+      for (final (name, e) in inside) {
+        if (!isArchive && _isArchive(name)) {
+          archive = e;
           continue;
         }
-        final clash = _conflictName.firstMatch(stem);
-        if (clash != null) {
-          clashes.add(PlaylistConflict(clash.group(1)!, f, entries));
-        } else if (!lists.any((p) => p.name == stem)) {
-          lists.add(Playlist(stem, f, entries));
-        }
+        if (!isArchive) groups.add(name);
+        readFolder(e, name, isArchive: isArchive);
+      }
+      // Last, so that of two versions the one in use is the current one.
+      if (archive != null) readFolder(archive, '', isArchive: true);
+    }
+
+    if (dir.existsSync()) {
+      try {
+        readFolder(dir, '');
+      } on FileSystemException {
+        return; // Keep showing what we have.
       }
     }
     _order = _readOrder();
@@ -258,19 +376,32 @@ class PlaylistStore extends ChangeNotifier {
       final c = rank(a).compareTo(rank(b));
       return c != 0 ? c : fold(a.name).compareTo(fold(b.name));
     });
-    playlists = lists;
+    _names = [for (final p in lists) p.name];
+    folders = groups;
+    playlists = [
+      for (final folder in [...groups, ''])
+        for (final p in lists)
+          if (!p.archived && p.folder == folder) p,
+    ];
+    archived = [
+      for (final p in lists)
+        if (p.archived) p,
+    ];
     conflicts = clashes;
     _liked = {
       for (final e in _sameName(likedName)?.entries ?? const [])
         e.path.toLowerCase(),
     };
-    _startWatching();
+    _startWatching(_watchesAll ? watched.take(1).toList() : watched);
     notifyListeners();
   }
 
   /// The playlist names in the order the user dragged them into; empty for
   /// alphabetical. Kept next to the playlists, so that it syncs too.
   List<String> _order = const [];
+
+  /// All names in that order, whatever folder they are in.
+  List<String> _names = const [];
 
   File get _orderFile => File(joinPath(_dir!.path, 'order.txt'));
 
@@ -290,38 +421,157 @@ class PlaylistStore extends ChangeNotifier {
   void _writeOrder(List<String> names) =>
       writeAtomically(_orderFile, '${names.join('\n')}\n');
 
-  /// Moves a playlist; [to] is its index once it has been taken out.
-  void movePlaylist(String name, int to) {
-    final names = [for (final p in playlists) p.name];
-    final from = names.indexOf(name);
-    if (from < 0 || from == to) return;
-    names
-      ..removeAt(from)
-      ..insert(to.clamp(0, names.length), name);
+  /// Moves a playlist to [folder], in front of the one called [before] or to
+  /// the end.
+  void movePlaylist(String name, {String folder = '', String? before}) {
+    if (name == before) return;
+    final p = named(name);
+    if (p == null) return;
+    moveToFolder(p, folder);
+    final names = [..._names]..remove(name);
+    final at = before == null ? -1 : names.indexOf(before);
+    names.insert(at < 0 ? names.length : at, name);
+    if (listEquals(names, _names)) return;
     _writeOrder(names);
     reload();
   }
 
+  /// Creates the folder if necessary; an empty [folder] is the top.
+  void moveToFolder(Playlist p, String folder) {
+    if (p.folder == folder && !p.archived) return;
+    flush();
+    _relocate(p.file, folder);
+    reload();
+  }
+
+  void archive(Playlist p) {
+    flush();
+    _relocate(p.file, Playlist.placeOf(p.folder, archived: true));
+    reload();
+  }
+
+  /// Puts it back in the folder it was in.
+  void unarchive(Playlist p) {
+    flush();
+    _relocate(p.file, p.folder);
+    if (p.folder.isNotEmpty) {
+      try {
+        p.file.parent.deleteSync();
+      } on FileSystemException {
+        // There are more in it.
+      }
+    }
+    reload();
+  }
+
+  static bool _isArchive(String name) =>
+      name.toLowerCase() == archiveFolder.toLowerCase();
+
+  String? folderProblem(String name, {String? renaming}) {
+    if (playlistNameProblem(name) case final problem?) return problem;
+    if (_isArchive(name)) return 'That name is reserved';
+    return folders.any(
+          (f) => f != renaming && f.toLowerCase() == name.toLowerCase(),
+        )
+        ? 'You already have a folder with that name'
+        : null;
+  }
+
+  void createFolder(String name) {
+    _folderAt(name).createSync(recursive: true);
+    reload();
+  }
+
+  void renameFolder(String folder, String name) {
+    flush();
+    _folderAt(folder).renameSync(_folderAt(name).path);
+    // These go back to it when they leave the archive.
+    _emptyArchived(folder, Playlist.placeOf(name, archived: true));
+    reload();
+  }
+
+  /// Takes the playlists out of [folder] and deletes it.
+  void removeFolder(String folder) {
+    flush();
+    final dir = _folderAt(folder);
+    for (final f in dir.listSync().whereType<File>()) {
+      final ext = f.path.split('.').last.toLowerCase();
+      if (_lastPart(f).startsWith('.')) continue;
+      if (ext == 'm3u8' || ext == 'm3u') _relocate(f, '');
+    }
+    dir.deleteSync(); // Fails if there is anything else in it.
+    _emptyArchived(folder, archiveFolder);
+    reload();
+  }
+
+  void _emptyArchived(String folder, String place) {
+    final inside = archived.where((p) => p.folder == folder).toList();
+    for (final p in inside) {
+      _relocate(p.file, place);
+    }
+    if (inside.isEmpty) return;
+    try {
+      inside.first.file.parent.deleteSync();
+    } on FileSystemException {
+      // An empty folder in the archive isn't shown.
+    }
+  }
+
+  Directory _folderAt(String place) =>
+      Directory(place.isEmpty ? _dir!.path : joinPath(_dir!.path, place));
+
+  /// The folder [f] is in, within the one for playlists.
+  String _placeOf(File f) {
+    final path = f.path.replaceAll('\\', '/').substring(_dir!.path.length + 1);
+    final end = path.lastIndexOf('/');
+    return end < 0 ? '' : path.substring(0, end);
+  }
+
+  /// Moves a file to [place]. The paths in it are relative, so they change.
+  void _relocate(File f, String place) {
+    final to = File('${_folderAt(place).path}/${baseTitle(_lastPart(f))}.m3u8');
+    if (to.existsSync()) {
+      throw FileSystemException('there is another version in that folder');
+    }
+    _write(to, _read(f));
+    try {
+      f.deleteSync();
+    } on FileSystemException {
+      to.deleteSync(); // Rather than having it twice.
+      rethrow;
+    }
+  }
+
   List<PlaylistEntry> _read(File f) =>
-      parseM3u(decodeM3u(f.readAsBytesSync()), _root!);
+      parseM3u(decodeM3u(f.readAsBytesSync()), _root!, _placeOf(f));
 
   void _write(File file, List<PlaylistEntry> entries) =>
-      writeAtomically(file, formatM3u(entries));
+      writeAtomically(file, formatM3u(entries, _placeOf(file)));
 
-  String? nameProblem(String name, {Playlist? renaming}) =>
-      playlistNameProblem(name) ??
-      (playlists.any(
-            (p) =>
-                p.name != renaming?.name &&
-                p.name.toLowerCase() == name.toLowerCase(),
-          )
-          ? 'You already have a playlist with that name'
-          : null);
+  String? nameProblem(String name, {Playlist? renaming}) {
+    if (playlistNameProblem(name) case final problem?) return problem;
+    final same = all
+        .where(
+          (p) =>
+              p.name != renaming?.name &&
+              p.name.toLowerCase() == name.toLowerCase(),
+        )
+        .firstOrNull;
+    if (same == null) return null;
+    return same.archived
+        ? 'A playlist in the archive has that name'
+        : 'You already have a playlist with that name';
+  }
 
-  File _fileFor(String name) => File(joinPath(_dir!.path, '$name.m3u8'));
+  File _fileFor(String name, [String place = '']) =>
+      File('${_folderAt(place).path}/$name.m3u8');
 
-  Playlist create(String name, [List<Song> songs = const []]) {
-    _write(_fileFor(name), _missingFrom(const [], songs));
+  Playlist create(
+    String name, [
+    List<Song> songs = const [],
+    String folder = '',
+  ]) {
+    _write(_fileFor(name, folder), _missingFrom(const [], songs));
     reload();
     return named(name)!;
   }
@@ -329,7 +579,7 @@ class PlaylistStore extends ChangeNotifier {
   void rename(Playlist p, String name) {
     flush();
     final ext = p.file.path.split('.').last;
-    p.file.renameSync(joinPath(_dir!.path, '$name.$ext'));
+    p.file.renameSync('${_folderAt(p.place).path}/$name.$ext');
     if (_order.contains(p.name)) {
       _writeOrder([for (final n in _order) n == p.name ? name : n]);
     }
@@ -483,7 +733,8 @@ class PlaylistStore extends ChangeNotifier {
     }
   }
 
-  /// Adds the songs a playlist doesn't have yet, creating it if necessary.
+  /// Adds the songs a playlist doesn't have yet, creating it if necessary or
+  /// taking it out of the archive.
   void addMissing(String wantedName, List<Song> songs) {
     var name = wantedName
         .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]+'), ' ')
@@ -496,12 +747,12 @@ class PlaylistStore extends ChangeNotifier {
       create(name, songs);
       return;
     }
-    add(existing, songs);
+    if (existing.archived) unarchive(existing);
+    add(named(existing.name)!, songs);
   }
 
-  Playlist? _sameName(String name) => playlists
-      .where((p) => p.name.toLowerCase() == name.toLowerCase())
-      .firstOrNull;
+  Playlist? _sameName(String name) =>
+      all.where((p) => p.name.toLowerCase() == name.toLowerCase()).firstOrNull;
 
   /// The playlists here that have the name of one in [incoming] but not the
   /// same songs in the same order.
@@ -517,20 +768,22 @@ class PlaylistStore extends ChangeNotifier {
 
   /// Adds the playlists of a backup. One that already exists either gets the
   /// songs it lacks, or with [replace] becomes the backup's version. Playlists
-  /// that aren't in the backup stay.
+  /// that aren't in the backup stay. [places] has the folders that new ones go
+  /// in; the others stay where they are.
   void restore(
     Map<String, List<PlaylistEntry>> incoming, {
     required bool replace,
+    Map<String, String> places = const {},
   }) {
     flush();
     final changed = differing(incoming);
-    final here = [for (final p in playlists) p.name];
+    final here = _names;
     final names = <String>[];
     incoming.forEach((name, entries) {
       final p = _sameName(name);
       names.add(p?.name ?? name);
       if (p == null) {
-        _write(_fileFor(name), entries);
+        _write(_fileFor(name, places[name] ?? ''), entries);
       } else if (changed.contains(p.name)) {
         final list = replace ? <PlaylistEntry>[] : _read(p.file);
         final have = {for (final e in list) e.path};
@@ -565,7 +818,10 @@ class PlaylistStore extends ChangeNotifier {
 
   void resolveUseOther(PlaylistConflict c) {
     flush();
-    _write(named(c.name)?.file ?? _fileFor(c.name), _read(c.file));
+    _write(
+      named(c.name)?.file ?? _fileFor(c.name, _placeOf(c.file)),
+      _read(c.file),
+    );
     c.file.deleteSync();
     reload();
   }
@@ -586,7 +842,7 @@ class PlaylistStore extends ChangeNotifier {
   @override
   void dispose() {
     flush();
-    _watch?.cancel();
+    _stopWatching();
     _debounce?.cancel();
     super.dispose();
   }

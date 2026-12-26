@@ -1594,6 +1594,216 @@ void main() {
     await finish(t);
   });
 
+  /// Folders with playlists in them, and one that is archived.
+  Future<void> addFolders(WidgetTester t) async {
+    final store = app.playlists, songs = app.library.songs;
+    store.create('Leg day', songs.take(3).toList(), 'Gym');
+    store.create('Warm-up', songs.take(2).toList(), 'Gym');
+    store.create('Café', songs.take(1).toList(), 'Relaxing');
+    store.create('Summer 2019', songs, 'Gym');
+    store.archive(store.named('Summer 2019')!);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('groups playlists in folders', (t) async {
+    await start(t);
+    Future<void> tap(Finder f, {int buttons = kPrimaryButton}) async {
+      await t.tap(f, buttons: buttons);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.byTooltip('New folder'));
+    await t.enterText(find.byType(TextField).last, 'Gym');
+    await tap(find.text('Create'));
+    expect(find.text('0 playlists'), findsOneWidget);
+
+    // By dragging, and with the menu.
+    final g = await dragFrom(
+      t,
+      find.text('Morning'),
+      t.getCenter(find.text('Gym')),
+    );
+    await t.pumpAndSettle();
+    await shot(t, 'folder_drag');
+    await g.up();
+    await t.pumpAndSettle();
+    expect(app.playlists.named('Morning')!.folder, 'Gym');
+    await tap(find.text('Road trip'), buttons: kSecondaryButton);
+    await tap(find.text('Move to folder…'));
+    await shot(t, 'folder_move');
+    await tap(find.widgetWithText(ListTile, 'Gym'));
+    expect(app.playlists.named('Road trip')!.folder, 'Gym');
+
+    // Within the folder.
+    final top = t.getCenter(find.text('Morning')) - const Offset(0, 8);
+    await (await dragFrom(t, find.text('Road trip'), top)).up();
+    await t.pumpAndSettle();
+    expect(
+      [for (final p in app.playlists.inFolder('Gym')) p.name],
+      ['Road trip', 'Morning'],
+    );
+
+    await tap(find.text('Gym'));
+    expect(find.text('Morning'), findsNothing);
+    expect(app.closedFolders, {'Gym'});
+    await tap(find.text('Gym'));
+    await tap(find.text('Gym'), buttons: kSecondaryButton);
+    await tap(find.text('Rename…'));
+    await t.enterText(find.byType(TextField).last, 'Sport');
+    await tap(find.text('Rename'));
+    expect(app.playlists.named('Morning')!.folder, 'Sport');
+    await tap(find.text('Sport'), buttons: kSecondaryButton);
+    await tap(find.text('Remove folder'));
+    expect(app.playlists.folders, isEmpty);
+    expect(entries('Morning'), ['Two.mp3', 'Three.mp3', 'Four.mp3']);
+    await finish(t);
+  });
+
+  testWidgets('archives and restores a playlist', (t) async {
+    await start(t);
+    Future<void> tap(Finder f, {int buttons = kPrimaryButton}) async {
+      await t.tap(f, buttons: buttons);
+      await t.pumpAndSettle();
+    }
+
+    expect(find.text('Archive'), findsNothing); // Nothing in it.
+    await tap(find.text('Morning'));
+    await tap(find.byTooltip('Playlist options'));
+    await tap(find.text('Archive'));
+    expect(app.playlists.named('Morning')!.archived, isTrue);
+    expect(find.text('Morning'), findsNothing);
+    await tap(find.text('Undo'));
+    expect(app.playlists.named('Morning')!.archived, isFalse);
+
+    await addFolders(t);
+    await shot(t, 'folders');
+    await tap(find.text('Morning'), buttons: kSecondaryButton);
+    await shot(t, 'playlist_menu');
+    await tap(find.text('Archive').last);
+    await t.pump(const Duration(seconds: 7));
+    await t.pumpAndSettle();
+    await tap(find.text('Archive'));
+    expect(find.text('Restore'), findsNWidgets(2));
+    await shot(t, 'archive');
+    await tap(find.text('Summer 2019')); // It can be looked at and played.
+    expect(find.text('Two'), findsOneWidget);
+    await shot(t, 'archive_playlist');
+    await tap(find.byTooltip('Playlist options'));
+    await tap(find.text('Restore from archive'));
+    expect(app.playlists.named('Summer 2019')!.place, 'Gym');
+    await tap(find.text('Archive'));
+    await tap(find.text('Restore'));
+    expect(app.playlists.archived, isEmpty);
+    expect(find.text('No playlists in the archive.'), findsOneWidget);
+    await finish(t);
+  });
+
+  testWidgets('filters the playlists in the sidebar', (t) async {
+    await start(t);
+    await addFolders(t);
+    app.setFolderOpen('Relaxing', false);
+    await t.tap(find.byTooltip('Search playlists'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'cafe');
+    await t.pumpAndSettle();
+    expect(find.text('Café'), findsOneWidget); // Also in a closed folder.
+    expect(find.text('Morning'), findsNothing);
+    expect(find.text('Gym'), findsNothing);
+    await t.enterText(find.byType(TextField).first, 'gym'); // A folder.
+    await t.pumpAndSettle();
+    expect(find.text('Leg day'), findsOneWidget);
+    expect(find.text('Café'), findsNothing);
+    await shot(t, 'sidebar_search');
+    await t.enterText(find.byType(TextField).first, 'xyz');
+    await t.pumpAndSettle();
+    expect(find.text('No playlists match your search.'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, 'road');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(find.text('Road trip'), findsNWidgets(2)); // It is open now.
+    await t.tap(find.byType(TextField).first);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('Morning'), findsOneWidget);
+    expect(find.byTooltip('Search playlists'), findsOneWidget);
+    await finish(t);
+  });
+
+  testWidgets('filters the playlists to add a song to', (t) async {
+    await start(t);
+    await addFolders(t);
+    await t.tap(find.text('Two'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add to playlist…'));
+    await t.pumpAndSettle();
+    await shot(t, 'add_dialog');
+    Finder tile(String name) => find.widgetWithText(CheckboxListTile, name);
+    expect(tile('Summer 2019'), findsNothing); // Archived.
+    await t.tap(tile('Road trip'));
+    await t.enterText(find.byType(TextField).last, 'caf');
+    await t.pumpAndSettle();
+    expect(find.byType(CheckboxListTile), findsOneWidget);
+    await shot(t, 'add_dialog_search');
+    await t.tap(tile('Café'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    // What was ticked before searching counts too.
+    expect(entries('Road trip'), contains('Two.mp3'));
+    expect(entries('Café'), contains('Two.mp3'));
+    await finish(t);
+  });
+
+  testWidgets('a phone has folders, the archive and a search', (t) async {
+    platform.isPhone = true;
+    addTearDown(() => platform.isPhone = false);
+    await start(t, size: const Size(390, 800));
+    await addFolders(t);
+    await t.tap(find.text('Playlists'));
+    await t.pumpAndSettle();
+    await shot(t, 'phone_folders');
+
+    // Dragged by its handle to right below the name of a folder.
+    Finder handle(String name) => find.descendant(
+      of: find.byKey(ValueKey(name)),
+      matching: find.byIcon(Icons.drag_handle_rounded),
+    );
+    final g = await t.startGesture(t.getCenter(handle('Road trip')));
+    await t.pump(const Duration(milliseconds: 200));
+    final by =
+        t.getCenter(find.text('Leg day')).dy -
+        t.getCenter(find.text('Road trip')).dy;
+    for (var i = 0; i < 20; i++) {
+      await g.moveBy(Offset(0, (by - 10) / 20));
+      await t.pump(const Duration(milliseconds: 30));
+    }
+    await g.up();
+    await t.pumpAndSettle();
+    expect(
+      [for (final p in app.playlists.inFolder('Gym')) p.name],
+      ['Road trip', 'Leg day', 'Warm-up'],
+    );
+
+    await t.enterText(find.byType(TextField), 'warm');
+    await t.pumpAndSettle();
+    expect(find.text('Leg day'), findsNothing);
+    await shot(t, 'phone_search');
+    await t.tap(find.byTooltip('Clear search'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Archive'));
+    await t.pumpAndSettle();
+    await shot(t, 'phone_archive');
+    await t.tap(find.text('Summer 2019'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Back'));
+    await t.pumpAndSettle();
+    expect(find.text('Restore'), findsOneWidget);
+    await t.tap(find.byTooltip('Back'));
+    await t.pumpAndSettle();
+    expect(find.text('Leg day'), findsOneWidget);
+    await finish(t);
+  });
+
   testWidgets('fits a phone', (t) async {
     platform.isPhone = true;
     addTearDown(() => platform.isPhone = false);
