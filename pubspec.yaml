@@ -1,7 +1,7 @@
 name: music_player
 description: "An offline music player for Windows, macOS and Android."
 publish_to: 'none'
-version: 1.9.0+16
+version: 1.10.0+17
 
 environment:
   sdk: ^3.14.4
