@@ -157,6 +157,7 @@ class AppModel {
     return Backup(
       playlists: {for (final p in playlists.all) p.name: p.entries},
       places: {for (final p in playlists.all) p.name: p.place},
+      order: playlists.order,
       settings: {
         'sort': sort.value.name,
         'accent': accent.value.name,
@@ -174,7 +175,12 @@ class AppModel {
   void restoreBackup(Backup b, {required bool replace}) {
     final n = b.playlists.length;
     final ok = tryEdit(() {
-      playlists.restore(b.playlists, places: b.places, replace: replace);
+      playlists.restore(
+        b.playlists,
+        places: b.places,
+        order: b.order,
+        replace: replace,
+      );
       later.add(b.later);
       if (b.settings['shortcuts'] case final Map<String, dynamic> keys) {
         shortcuts.restore({for (final e in keys.entries) e.key: '${e.value}'});

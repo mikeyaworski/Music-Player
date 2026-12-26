@@ -182,6 +182,27 @@ void main() {
       expect(names(store.inFolder('Gym')), ['d', 'c']);
     });
 
+    test('folders have a place among the playlists', () {
+      List<String> top() => [for (final i in store.top) PlaylistStore.keyOf(i)];
+      for (final n in ['a', 'b']) {
+        store.create(n);
+      }
+      store.create('g', [], 'Gym');
+      store.createFolder('Zoo');
+      expect(top(), ['Gym/', 'Zoo/', 'a', 'b']);
+      store.moveFolder('Gym', before: 'b');
+      expect(top(), ['Zoo/', 'a', 'Gym/', 'b']);
+      expect(names(store.playlists), ['a', 'g', 'b']);
+      store.moveFolder('Zoo');
+      store.movePlaylist('b', before: 'Gym/');
+      expect(top(), ['a', 'b', 'Gym/', 'Zoo/']);
+      store.renameFolder('Gym', 'Sport');
+      expect(top(), ['a', 'b', 'Sport/', 'Zoo/']);
+      store.removeFolder('Zoo');
+      store.reload();
+      expect(top(), ['a', 'b', 'Sport/']);
+    });
+
     test('can be renamed and removed without losing playlists', () {
       store.create('a', [song('x')], 'Gym');
       store.create('b', [song('y')], 'Gym');

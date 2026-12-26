@@ -120,6 +120,26 @@ void main() {
     expect([paths('A'), paths('B'), paths('C')], ['a', 'b', 'c']);
   });
 
+  test('keeps the place of folders', () {
+    store.restore({'A': list('a'), 'B': list('b')}, replace: false);
+    store.moveToFolder(store.named('B')!, 'Gym');
+    store.moveFolder('Gym');
+    expect(store.order, ['A', 'B', 'Gym/']);
+    final b = Backup.fromZip(
+      Backup(
+        playlists: {for (final p in store.all) p.name: p.entries},
+        places: {for (final p in store.all) p.name: p.place},
+        order: store.order,
+      ).toZip(),
+      root,
+    );
+    store.delete(store.named('B')!);
+    store.removeFolder('Gym');
+    store.restore(b.playlists, places: b.places, order: b.order, replace: true);
+    expect(store.top, [store.named('A'), 'Gym']);
+    expect(store.named('B')!.folder, 'Gym');
+  });
+
   test('merging adds, replacing overwrites, neither deletes', () {
     final incoming = {'New': list('x'), 'mix': list('c b'), 'Same': list('s')};
     void reset() {

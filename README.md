@@ -13,7 +13,8 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   `Liked`, which is a file like the others.
 - **Folders** group playlists, one level deep. They are folders on disk too, in
   `Playlists`. Drag a playlist onto one, or use **Move to folder…** in its menu.
-  Removing a folder keeps the playlists in it.
+  Folders can be dragged to any place among the playlists. Removing one keeps
+  the playlists in it.
 - **Archive** in a playlist's menu puts it out of the way, in
   `Playlists/Archive`. The archive is at the end of the list; playlists in it can
   be played, and restored to the folder they were in. Devices need version 1.9 or

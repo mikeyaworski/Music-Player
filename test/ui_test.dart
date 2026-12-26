@@ -1659,6 +1659,42 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('drags folders among the playlists', (t) async {
+    await start(t);
+    await addFolders(t);
+    List<String> top() => [
+      for (final i in app.playlists.top) PlaylistStore.keyOf(i),
+    ];
+    Future<void> drag(String from, String to, double dy, [String? name]) async {
+      final at = t.getCenter(find.text(to)) + Offset(0, dy);
+      final g = await dragFrom(t, find.text(from), at);
+      await t.pumpAndSettle();
+      if (name != null) await shot(t, name);
+      await g.up();
+      await t.pumpAndSettle();
+    }
+
+    expect(top(), ['Gym/', 'Relaxing/', 'Morning', 'Road trip']);
+    await drag('Gym', 'Road trip', -8, 'folder_reorder');
+    expect(top(), ['Relaxing/', 'Morning', 'Gym/', 'Road trip']);
+    await shot(t, 'folder_between');
+    // Not into another folder, but below it.
+    await drag('Relaxing', 'Leg day', 0);
+    expect(top(), ['Morning', 'Gym/', 'Relaxing/', 'Road trip']);
+    expect(app.playlists.named('Leg day')!.folder, 'Gym');
+    // Playlists go above a folder at its edge, else into it.
+    await drag('Road trip', 'Gym', -14);
+    expect(top(), ['Morning', 'Road trip', 'Gym/', 'Relaxing/']);
+    await drag('Morning', 'Relaxing', 8);
+    expect(app.playlists.named('Morning')!.folder, 'Relaxing');
+    // The end of the list, below a folder.
+    final end = t.getCenter(find.byKey(const ValueKey('end of the list')));
+    await (await dragFrom(t, find.text('Leg day'), end)).up();
+    await t.pumpAndSettle();
+    expect(top(), ['Road trip', 'Gym/', 'Relaxing/', 'Leg day']);
+    await finish(t);
+  });
+
   testWidgets('archives and restores a playlist', (t) async {
     await start(t);
     Future<void> tap(Finder f, {int buttons = kPrimaryButton}) async {
@@ -1783,6 +1819,22 @@ void main() {
       [for (final p in app.playlists.inFolder('Gym')) p.name],
       ['Road trip', 'Leg day', 'Warm-up'],
     );
+
+    // A folder, to below the last playlist.
+    final folder = await t.startGesture(t.getCenter(handle('folder Gym')));
+    await t.pump(const Duration(milliseconds: 200));
+    final down =
+        t.getCenter(find.text('Morning')).dy -
+        t.getCenter(find.text('Gym')).dy +
+        30;
+    for (var i = 0; i < 20; i++) {
+      await folder.moveBy(Offset(0, down / 20));
+      await t.pump(const Duration(milliseconds: 30));
+    }
+    await folder.up();
+    await t.pumpAndSettle();
+    expect(app.playlists.top.last, 'Gym');
+    await shot(t, 'phone_folder_moved');
 
     await t.enterText(find.byType(TextField), 'warm');
     await t.pumpAndSettle();

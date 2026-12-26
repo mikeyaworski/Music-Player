@@ -187,13 +187,20 @@ class PlaylistStore extends ChangeNotifier {
   final Map<String, StreamSubscription<FileSystemEvent>> _watches = {};
   Timer? _debounce;
 
-  /// In the order they are shown: those in folders first, then the others.
+  /// In the order they are shown, which is that of [top].
   List<Playlist> playlists = const [];
   List<Playlist> archived = const [];
   List<Playlist> get all => [...playlists, ...archived];
 
-  /// Also the empty ones, by name.
+  /// Also the empty ones.
   List<String> folders = const [];
+
+  /// What isn't inside a folder: playlists, and the names of the folders.
+  List<Object> top = const [];
+
+  /// What a playlist or folder is called in the order. No playlist can have a
+  /// slash in its name.
+  static String keyOf(Object item) => item is Playlist ? item.name : '$item/';
 
   List<Playlist> inFolder(String folder) => [
     for (final p in playlists)
@@ -369,19 +376,35 @@ class PlaylistStore extends ChangeNotifier {
     }
     _order = _readOrder();
     final place = {for (final (i, name) in _order.indexed) name: i};
-    // New ones go last, except for the liked songs.
-    int rank(Playlist p) =>
-        place[p.name] ?? (p.name == likedName ? -1 : place.length);
-    lists.sort((a, b) {
-      final c = rank(a).compareTo(rank(b));
-      return c != 0 ? c : fold(a.name).compareTo(fold(b.name));
-    });
-    _names = [for (final p in lists) p.name];
-    folders = groups;
+    // New ones go last, except for the liked songs and folders.
+    int rank(Object item) =>
+        place[keyOf(item)] ??
+        (item is! Playlist
+            ? -2
+            : item.name == likedName
+            ? -1
+            : place.length);
+    final sorted = <Object>[...lists, ...groups]
+      ..sort((a, b) {
+        final c = rank(a).compareTo(rank(b));
+        return c != 0 ? c : fold(keyOf(a)).compareTo(fold(keyOf(b)));
+      });
+    lists
+      ..clear()
+      ..addAll(sorted.whereType<Playlist>());
+    _names = [for (final item in sorted) keyOf(item)];
+    folders = [...sorted.whereType<String>()];
+    top = [
+      for (final item in sorted)
+        if (item is! Playlist || !item.archived && item.folder.isEmpty) item,
+    ];
     playlists = [
-      for (final folder in [...groups, ''])
-        for (final p in lists)
-          if (!p.archived && p.folder == folder) p,
+      for (final item in top)
+        if (item is Playlist)
+          item
+        else
+          for (final p in lists)
+            if (!p.archived && p.folder == item) p,
     ];
     archived = [
       for (final p in lists)
@@ -396,12 +419,13 @@ class PlaylistStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The playlist names in the order the user dragged them into; empty for
-  /// alphabetical. Kept next to the playlists, so that it syncs too.
+  /// The playlists and folders, see [keyOf], in the order the user dragged them
+  /// into; empty for alphabetical. Kept next to the playlists, so that it syncs too.
   List<String> _order = const [];
 
-  /// All names in that order, whatever folder they are in.
+  /// All of them in that order, whatever folder they are in.
   List<String> _names = const [];
+  List<String> get order => List.unmodifiable(_names);
 
   File get _orderFile => File(joinPath(_dir!.path, 'order.txt'));
 
@@ -421,16 +445,25 @@ class PlaylistStore extends ChangeNotifier {
   void _writeOrder(List<String> names) =>
       writeAtomically(_orderFile, '${names.join('\n')}\n');
 
-  /// Moves a playlist to [folder], in front of the one called [before] or to
+  /// Moves a playlist to [folder], in front of what has the key [before] or to
   /// the end.
   void movePlaylist(String name, {String folder = '', String? before}) {
     if (name == before) return;
     final p = named(name);
     if (p == null) return;
     moveToFolder(p, folder);
-    final names = [..._names]..remove(name);
+    _putBefore(name, before);
+  }
+
+  /// Moves a folder, like [movePlaylist] at the top.
+  void moveFolder(String folder, {String? before}) =>
+      _putBefore(keyOf(folder), before);
+
+  void _putBefore(String key, String? before) {
+    if (key == before) return;
+    final names = [..._names]..remove(key);
     final at = before == null ? -1 : names.indexOf(before);
-    names.insert(at < 0 ? names.length : at, name);
+    names.insert(at < 0 ? names.length : at, key);
     if (listEquals(names, _names)) return;
     _writeOrder(names);
     reload();
@@ -485,6 +518,7 @@ class PlaylistStore extends ChangeNotifier {
   void renameFolder(String folder, String name) {
     flush();
     _folderAt(folder).renameSync(_folderAt(name).path);
+    _renameInOrder(keyOf(folder), keyOf(name));
     // These go back to it when they leave the archive.
     _emptyArchived(folder, Playlist.placeOf(name, archived: true));
     reload();
@@ -580,10 +614,13 @@ class PlaylistStore extends ChangeNotifier {
     flush();
     final ext = p.file.path.split('.').last;
     p.file.renameSync('${_folderAt(p.place).path}/$name.$ext');
-    if (_order.contains(p.name)) {
-      _writeOrder([for (final n in _order) n == p.name ? name : n]);
-    }
+    _renameInOrder(p.name, name);
     reload();
+  }
+
+  void _renameInOrder(String from, String to) {
+    if (!_order.contains(from)) return;
+    _writeOrder([for (final n in _order) n == from ? to : n]);
   }
 
   void delete(Playlist p) {
@@ -769,19 +806,20 @@ class PlaylistStore extends ChangeNotifier {
   /// Adds the playlists of a backup. One that already exists either gets the
   /// songs it lacks, or with [replace] becomes the backup's version. Playlists
   /// that aren't in the backup stay. [places] has the folders that new ones go
-  /// in; the others stay where they are.
+  /// in; the others stay where they are. [order] can also have folders in it.
   void restore(
     Map<String, List<PlaylistEntry>> incoming, {
     required bool replace,
     Map<String, String> places = const {},
+    List<String>? order,
   }) {
     flush();
     final changed = differing(incoming);
     final here = _names;
-    final names = <String>[];
+    final called = <String, String>{};
     incoming.forEach((name, entries) {
       final p = _sameName(name);
-      names.add(p?.name ?? name);
+      called[name] = p?.name ?? name;
       if (p == null) {
         _write(_fileFor(name, places[name] ?? ''), entries);
       } else if (changed.contains(p.name)) {
@@ -791,8 +829,12 @@ class PlaylistStore extends ChangeNotifier {
         _write(p.file, list);
       }
     });
-    final order = {...replace ? names : here, ...replace ? here : names};
-    if (!listEquals(order.toList(), here)) _writeOrder(order.toList());
+    final names = [
+      for (final key in order ?? incoming.keys)
+        if (key.endsWith('/')) key else ?called[key],
+    ];
+    final all = {...replace ? names : here, ...replace ? here : names};
+    if (!listEquals(all.toList(), here)) _writeOrder(all.toList());
     reload();
   }
 

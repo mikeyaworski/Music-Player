@@ -16,6 +16,9 @@ class Backup {
 
   /// The folder within the one for playlists, for those that are in one.
   final Map<String, String> places;
+
+  /// The playlists and folders, see [PlaylistStore.order].
+  final List<String> order;
   final Map<String, dynamic> settings;
 
   /// The songs to download later.
@@ -27,6 +30,7 @@ class Backup {
   Backup({
     required this.playlists,
     this.places = const {},
+    this.order = const [],
     this.settings = const {},
     this.later = const [],
     this.loudness = const {},
@@ -42,7 +46,7 @@ class Backup {
         '$playlistFolder/$name.m3u8': utf8.encode(formatM3u(entries)),
     if (playlists.isNotEmpty)
       '$playlistFolder/order.txt': utf8.encode(
-        '${playlists.keys.join('\n')}\n',
+        '${(order.isEmpty ? playlists.keys : order).join('\n')}\n',
       ),
     if (later.isNotEmpty)
       '$configFolder/${LaterList.fileName}': utf8.encode(
@@ -92,6 +96,7 @@ class Backup {
         for (final name in {...order, ...lists.keys}) name: ?lists[name],
       },
       places: places,
+      order: {...order, ...lists.keys}.where((n) => n.isNotEmpty).toList(),
       settings: settings ?? const {},
       later: later,
       loudness: loudness ?? const {},

@@ -22,11 +22,16 @@ import 'welcome.dart';
 
 enum _Tab { songs, playlists, queue, later }
 
-/// A playlist being dragged to another place in the list.
-class _PlaylistDrag {
-  final String name;
-  _PlaylistDrag(this.name);
+/// A playlist, or the name of a folder, being dragged to another place in the
+/// list.
+class _ListDrag {
+  final Object item;
+  _ListDrag(this.item);
 }
+
+/// Where that would land: in a folder, or at the top if it is empty, in front
+/// of what has the key [before], or at the end.
+typedef _Landing = ({String folder, String? before});
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -40,8 +45,7 @@ class _HomeState extends State<Home> {
   String? _renaming; // Name of the playlist being renamed in the list.
   bool _archive = false; // Whether the archive is open.
 
-  /// Where a dragged playlist would land: a folder and a position in it.
-  (String, int)? _dropAt;
+  _Landing? _dropAt; // Where what is dragged would land.
 
   /// What the list of playlists is filtered by. In the sidebar the field for
   /// it is only there while [_filtering].
@@ -363,29 +367,30 @@ class _HomeState extends State<Home> {
     },
   );
 
-  /// The playlists that match, in the order they are shown. All of them, or
-  /// with [folder] those in it.
-  List<Playlist> _matching(String? folder, PlaylistSearch search) => [
-    for (final p in _app.playlists.playlists)
-      if ((folder == null || p.folder == folder) && p.matches(search)) p,
-  ];
-
   /// What the list shows: names of folders, and playlists. Everything that
   /// matches a search is shown, also from closed folders.
   List<Object> _rows() {
     final search = PlaylistSearch(_filter.text);
     return [
-      for (final folder in _app.playlists.folders)
-        if (_matching(folder, search) case final inside
+      for (final item in _app.playlists.top)
+        if (item is Playlist) ...[
+          if (item.matches(search)) item,
+        ] else if ([
+              for (final p in _app.playlists.inFolder('$item'))
+                if (p.matches(search)) p,
+            ]
+            case final inside
             when search.isEmpty ||
                 inside.isNotEmpty ||
-                search.matches(folder)) ...[
-          folder,
-          if (_isOpen(folder)) ...inside,
+                search.matches('$item')) ...[
+          item,
+          if (_isOpen('$item')) ...inside,
         ],
-      ..._matching('', search),
     ];
   }
+
+  /// Without seeing all of them, it isn't clear where one would land.
+  bool get _movable => _filter.text.trim().isEmpty;
 
   bool _isOpen(String folder) =>
       _filter.text.trim().isNotEmpty || !_app.closedFolders.contains(folder);
@@ -406,7 +411,8 @@ class _HomeState extends State<Home> {
       for (final row in rows)
         row is Playlist
             ? _playlistTile(context, row)
-            : _folderTarget(context, row as String),
+            : _folderTile(context, row as String),
+      if (rows.isNotEmpty) _endOfList(),
       ..._listEnd(context, rows.isEmpty),
     ];
   }
@@ -429,7 +435,7 @@ class _HomeState extends State<Home> {
         ),
       if (archived.isNotEmpty || open)
         Padding(
-          padding: const EdgeInsets.only(top: 8),
+          padding: EdgeInsets.only(top: platform.isPhone ? 8 : 0),
           child: _SideItem(
             icon: Icons.archive_outlined,
             label: 'Archive',
@@ -447,8 +453,6 @@ class _HomeState extends State<Home> {
   /// The list of playlists on a phone, where a handle at the side moves them.
   Widget _phonePlaylists(BuildContext context) {
     final rows = _rows();
-    // Without seeing all of them, it isn't clear where one would land.
-    final movable = _filter.text.trim().isEmpty;
     return ReorderableListView.builder(
       padding: const EdgeInsets.all(8),
       buildDefaultDragHandles: false,
@@ -463,56 +467,65 @@ class _HomeState extends State<Home> {
         if (row is! Playlist) {
           return KeyedSubtree(
             key: ValueKey('folder $row'),
-            child: _folderItem(context, row as String),
+            child: _folderItem(
+              context,
+              row as String,
+              handle: _movable ? _handle(i) : null,
+            ),
           );
         }
         return KeyedSubtree(
           key: ValueKey(row.name),
           child: row.name == _renaming
               ? _renameField(row)
-              : _sideItem(
-                  context,
-                  row,
-                  trailing: !movable
-                      ? null
-                      : ReorderableDragStartListener(
-                          index: i,
-                          child: const Padding(
-                            padding: EdgeInsets.all(10),
-                            child: Icon(
-                              Icons.drag_handle_rounded,
-                              size: 20,
-                              color: Grays.faint,
-                              semanticLabel: 'Move',
-                            ),
-                          ),
-                        ),
-                ),
+              : _sideItem(context, row, trailing: _movable ? _handle(i) : null),
         );
       },
       onReorderItem: (from, to) {
-        final moved = rows[from] as Playlist;
         final others = [...rows]..removeAt(from);
         final next = to < others.length ? others[to] : null;
         final above = to > 0 ? others[to - 1] : null;
-        // Right in front of a playlist is in its folder. At the end of a
-        // folder, or right below its name, is in that one.
-        final folder = switch ((next, above)) {
-          (final Playlist p, _) => p.folder,
-          (_, final Playlist p) => p.folder,
-          (_, final String name) => name,
-          _ => '',
-        };
-        _app.tryEdit(
-          () => _app.playlists.movePlaylist(
-            moved.name,
-            folder: folder,
-            before: next is Playlist ? next.name : null,
+        _land(rows[from], switch ((rows[from], next, above)) {
+          // A folder can't be in another one, so it goes below that.
+          (final String _, _, _) => (
+            folder: '',
+            before: others
+                .skip(to)
+                .where((o) => o is! Playlist || o.folder.isEmpty)
+                .map(PlaylistStore.keyOf)
+                .firstOrNull,
           ),
-        );
+          (_, final Playlist p, _) => (folder: p.folder, before: p.name),
+          // At the end of a folder, or right below the name of an empty one.
+          (_, _, Playlist(:final folder)) when folder.isNotEmpty => (
+            folder: folder,
+            before: null,
+          ),
+          (_, _, final String name) when _isOpen(name) => (
+            folder: name,
+            before: null,
+          ),
+          _ => (
+            folder: '',
+            before: next == null ? null : PlaylistStore.keyOf(next),
+          ),
+        });
       },
     );
   }
+
+  Widget _handle(int index) => ReorderableDragStartListener(
+    index: index,
+    child: const Padding(
+      padding: EdgeInsets.all(10),
+      child: Icon(
+        Icons.drag_handle_rounded,
+        size: 20,
+        color: Grays.faint,
+        semanticLabel: 'Move',
+      ),
+    ),
+  );
 
   /// The archive, from where playlists can be brought back.
   Widget _archivePage(BuildContext context) {
@@ -584,6 +597,7 @@ class _HomeState extends State<Home> {
     BuildContext context,
     String folder, {
     bool highlighted = false,
+    Widget? handle,
   }) {
     final open = _isOpen(folder);
     final n = _app.playlists.inFolder(folder).length;
@@ -613,89 +627,153 @@ class _HomeState extends State<Home> {
           child: const Text('Remove folder'),
         ),
       ]),
-      trailing: Icon(
-        open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-        size: 20,
-        color: Grays.faint,
-        semanticLabel: open ? 'Close' : 'Open',
+      trailing: Row(
+        children: [
+          Icon(
+            open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+            size: 20,
+            color: Grays.faint,
+            semanticLabel: open ? 'Close' : 'Open',
+          ),
+          ?handle,
+        ],
       ),
     );
   }
 
-  /// A folder that takes playlists dropped onto it.
-  Widget _folderTarget(BuildContext context, String folder) =>
-      DragTarget<_PlaylistDrag>(
-        key: ValueKey('folder $folder'),
-        onWillAcceptWithDetails: (d) =>
-            _app.playlists.named(d.data.name)?.folder != folder,
-        onAcceptWithDetails: (d) {
-          final p = _app.playlists.named(d.data.name);
-          if (p == null) return;
-          _app.tryEdit(() => _app.playlists.moveToFolder(p, folder));
-        },
-        builder: (_, over, _) =>
-            _folderItem(context, folder, highlighted: over.isNotEmpty),
-      );
+  /// Moves [item], a playlist or the name of a folder.
+  void _land(Object item, _Landing to) => _app.tryEdit(() {
+    final store = _app.playlists;
+    if (item is! Playlist) {
+      store.moveFolder('$item', before: to.before);
+    } else if (to.before == null && to.folder.isNotEmpty) {
+      store.moveToFolder(item, to.folder);
+    } else {
+      store.movePlaylist(item.name, folder: to.folder, before: to.before);
+    }
+  });
 
-  /// Takes songs dropped onto it, and playlists dropped above or below it.
-  Widget _playlistTile(BuildContext context, Playlist p) {
-    final folder = p.folder, lists = _app.playlists.inFolder(folder);
-    final i = lists.indexOf(p);
-    // Without seeing all of them, it isn't clear where one would land.
-    final movable = _filter.text.trim().isEmpty;
-    if (p.name == _renaming) return _renameField(p);
-    return Builder(
-      key: ValueKey('playlist ${p.name}'),
-      builder: (tile) {
-        int landing(Offset at) => inLowerHalf(tile, at) ? i + 1 : i;
-        return DragTarget<Object>(
-          onWillAcceptWithDetails: (d) => switch (d.data) {
-            SongDrag(:final songs, :final playlist) =>
-              songs.isNotEmpty && playlist != p.name,
-            _PlaylistDrag() => movable,
-            _ => false,
-          },
-          onMove: (d) {
-            if (d.data is! _PlaylistDrag) return;
-            final at = (folder, landing(d.offset));
-            if (at != _dropAt) setState(() => _dropAt = at);
-          },
-          onLeave: (_) => setState(() => _dropAt = null),
-          onAcceptWithDetails: (d) {
-            setState(() => _dropAt = null);
-            switch (d.data) {
-              case SongDrag(:final songs):
-                _app.addToPlaylist(p, songs);
-              case _PlaylistDrag(:final name):
-                // In front of the next one that isn't itself.
-                final before = lists
-                    .skip(landing(d.offset))
-                    .where((l) => l.name != name)
-                    .firstOrNull;
-                _app.tryEdit(
-                  () => _app.playlists.movePlaylist(
-                    name,
-                    folder: folder,
-                    before: before?.name,
-                  ),
-                );
-            }
-          },
-          builder: (_, over, _) => DropLine(
-            top: _dropAt == (folder, i),
-            bottom: _dropAt == (folder, i + 1) && i + 1 == lists.length,
-            child: DragItem(
-              data: _PlaylistDrag(p.name),
-              label: p.name,
-              child: _sideItem(
-                context,
-                p,
-                highlighted: over.any((d) => d is SongDrag),
-              ),
-            ),
-          ),
-        );
+  /// What comes after [item] at the same level, as a place to land.
+  _Landing _after(Object item) {
+    final folder = item is Playlist ? item.folder : '';
+    final store = _app.playlists;
+    final level = folder.isEmpty ? store.top : store.inFolder(folder);
+    final next = level
+        .map(PlaylistStore.keyOf)
+        .skipWhile((k) => k != PlaylistStore.keyOf(item))
+        .skip(1)
+        .firstOrNull;
+    return (folder: folder, before: next);
+  }
+
+  /// Takes what is dropped where [landing] says, which is null if it can't be
+  /// there. Songs are only taken with [onSongs].
+  Widget _dropTarget({
+    required Key key,
+    required _Landing? Function(BuildContext tile, Object item, Offset at)
+    landing,
+    bool Function(SongDrag)? takes,
+    void Function(SongDrag)? onSongs,
+    required Widget Function(bool songsOver) builder,
+  }) => Builder(
+    key: key,
+    builder: (tile) => DragTarget<Object>(
+      onWillAcceptWithDetails: (d) => switch (d.data) {
+        final SongDrag songs => takes?.call(songs) ?? false,
+        _ListDrag() => true,
+        _ => false,
       },
+      onMove: (d) {
+        if (d.data case _ListDrag(:final item)) {
+          final at = landing(tile, item, d.offset);
+          if (at != _dropAt) setState(() => _dropAt = at);
+        }
+      },
+      onLeave: (_) => setState(() => _dropAt = null),
+      onAcceptWithDetails: (d) {
+        setState(() => _dropAt = null);
+        switch (d.data) {
+          case final SongDrag songs:
+            onSongs?.call(songs);
+          case _ListDrag(:final item):
+            final at = landing(tile, item, d.offset);
+            if (at != null) _land(item, at);
+        }
+      },
+      builder: (_, over, _) => builder(over.any((d) => d is SongDrag)),
+    ),
+  );
+
+  /// Takes playlists dropped onto it, and at its edge what goes above it.
+  Widget _folderTile(BuildContext context, String folder) {
+    final _Landing above = (folder: '', before: PlaylistStore.keyOf(folder));
+    final _Landing inside = (folder: folder, before: null);
+    return _dropTarget(
+      key: ValueKey('folder $folder'),
+      landing: (tile, item, at) {
+        final box = tile.findRenderObject()! as RenderBox;
+        final y = box.globalToLocal(at).dy / box.size.height;
+        if (item is! Playlist) {
+          return !_movable
+              ? null
+              : y < 0.5
+              ? above
+              : _after(folder);
+        }
+        if (_movable && y < 0.3) return above;
+        return item.folder == folder ? null : inside;
+      },
+      builder: (_) => DropLine(
+        top: _dropAt == above,
+        bottom: false,
+        child: DragItem(
+          data: _ListDrag(folder),
+          label: folder,
+          child: _folderItem(context, folder, highlighted: _dropAt == inside),
+        ),
+      ),
+    );
+  }
+
+  /// Takes songs dropped onto it, and playlists and folders dropped above or
+  /// below it.
+  Widget _playlistTile(BuildContext context, Playlist p) {
+    if (p.name == _renaming) return _renameField(p);
+    final _Landing above = (folder: p.folder, before: p.name);
+    final below = _after(p);
+    return _dropTarget(
+      key: ValueKey('playlist ${p.name}'),
+      takes: (d) => d.songs.isNotEmpty && d.playlist != p.name,
+      onSongs: (d) => _app.addToPlaylist(p, d.songs),
+      landing: (tile, item, at) {
+        if (!_movable) return null;
+        // A folder can't be in another one, so it goes below that.
+        if (item is! Playlist && p.folder.isNotEmpty) return _after(p.folder);
+        return inLowerHalf(tile, at) ? below : above;
+      },
+      builder: (songsOver) => DropLine(
+        top: _dropAt == above,
+        bottom: p.folder.isNotEmpty && below.before == null && _dropAt == below,
+        child: DragItem(
+          data: _ListDrag(p),
+          label: p.name,
+          child: _sideItem(context, p, highlighted: songsOver),
+        ),
+      ),
+    );
+  }
+
+  /// Some room below the last one, as there may be a folder above it.
+  Widget _endOfList() {
+    const _Landing end = (folder: '', before: null);
+    return _dropTarget(
+      key: const ValueKey('end of the list'),
+      landing: (_, _, _) => _movable ? end : null,
+      builder: (_) => DropLine(
+        top: _dropAt == end,
+        bottom: false,
+        child: const SizedBox(height: 24, width: double.infinity),
+      ),
     );
   }
 
