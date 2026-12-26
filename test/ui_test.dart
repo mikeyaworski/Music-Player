@@ -1397,6 +1397,20 @@ void main() {
     await shot(t, 'import_spotify_long');
     await t.tap(find.text('Connect…'));
     await t.pumpAndSettle();
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    await t.tap(find.text('http://127.0.0.1:8000/callback'));
+    await t.pumpAndSettle();
+    expect(copied, 'http://127.0.0.1:8000/callback');
+    expect(find.textContaining('(copied)'), findsOneWidget);
     await t.enterText(find.byType(TextField).last, 'nope');
     await t.tap(find.text('Connect'));
     await t.pumpAndSettle();

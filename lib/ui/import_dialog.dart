@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
@@ -331,6 +332,12 @@ class _ConnectDialogState extends State<_ConnectDialog> {
   late final SpotifyAccount _account = _app.spotify;
   late final _id = TextEditingController(text: _account.clientId);
   String? _problem;
+  bool _copied = false;
+
+  Future<void> _copy() async {
+    await Clipboard.setData(const ClipboardData(text: SpotifyAccount.redirect));
+    if (mounted) setState(() => _copied = true);
+  }
 
   @override
   void dispose() {
@@ -379,11 +386,23 @@ class _ConnectDialogState extends State<_ConnectDialog> {
                     'this, once. The account that registers it needs Premium.',
                   ),
                   const SizedBox(height: 12),
-                  const SelectableText(
+                  const Text(
                     '1. Create an app on Spotify\'s dashboard. The name and '
                     'description can be anything.\n'
-                    '2. As the redirect URI, add ${SpotifyAccount.redirect} '
-                    '(the app uses any free port, not just this one)\n'
+                    '2. Add this as the redirect URI. Music Player uses any free '
+                    'port, not just this one.',
+                  ),
+                  TextButton.icon(
+                    onPressed: _copy,
+                    icon: Icon(
+                      _copied ? Icons.check_rounded : Icons.copy_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      '${SpotifyAccount.redirect}${_copied ? ' (copied)' : ''}',
+                    ),
+                  ),
+                  const Text(
                     '3. Choose Web API, save, and copy the client ID.',
                   ),
                   const SizedBox(height: 8),
