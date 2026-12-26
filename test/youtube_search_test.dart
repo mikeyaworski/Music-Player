@@ -24,7 +24,13 @@ void main() {
   });
 
   test('finds videos', () async {
-    final found = await search().run('a: song & more', music: false);
+    final job = search();
+    var news = 0;
+    job.onLog = () => news++;
+    final found = await job.run('a: song & more', music: false);
+    // The messages, but not the answer in between them.
+    expect(job.log, ['[youtube:search] Downloading page 1']);
+    expect(news, 1);
     expect(found.first.id, 'result00001');
     expect(found.first.title, 'Café del Mar (Official Video)');
     expect((found.first.by, found.first.durationMs), ('Björk', 251000));
@@ -61,6 +67,12 @@ void main() {
       return '';
     }
 
+    final failing = search(() => FakeProcess('', 'WARNING: hm\nERROR: No'));
+    await expectLater(
+      failing.run('x', music: false),
+      throwsA(isA<ImportProblem>()),
+    );
+    expect(failing.log, ['WARNING: hm', 'ERROR: No']);
     expect(
       await problem(() => FakeProcess('', 'ERROR: Sign in to confirm')),
       'Sign in to confirm',

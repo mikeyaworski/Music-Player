@@ -35,7 +35,10 @@ Future<Process> fakeYoutube(
   }
   if (args.contains('--dump-single-json')) {
     if (!args.contains('--write-pages')) {
-      return FakeProcess(jsonEncode({'entries': _videos}), '');
+      return FakeProcess(
+        '[youtube:search] Downloading page 1\n${jsonEncode({'entries': _videos})}\n',
+        '',
+      );
     }
     File('$workingDirectory/page.dump').writeAsStringSync('<html>');
     File('$workingDirectory/search.dump').writeAsStringSync(jsonEncode(_songs));

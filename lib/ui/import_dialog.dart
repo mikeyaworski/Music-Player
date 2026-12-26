@@ -4,6 +4,7 @@ import '../app_model.dart';
 import '../core/importer.dart';
 import 'dialogs.dart';
 import 'theme.dart';
+import 'tool_log.dart';
 
 Future<void> showImport(BuildContext context) =>
     showDialog<void>(context: context, builder: (_) => const _ImportDialog());
@@ -80,7 +81,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                                 '${job.repeats > 0 ? ', ${job.repeats} listed more than once' : ''}',
                       style: text.bodyMedium!.copyWith(color: Grays.faint),
                     ),
-                    _Log(job.log),
+                    ToolLog(job.log),
                   ]
                 : [
                     TextField(
@@ -179,7 +180,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                         ),
                       ),
                     ],
-                    if (job.log.isNotEmpty) _Log(job.log),
+                    if (job.log.isNotEmpty) ToolLog(job.log),
                     if (job.failures.isNotEmpty)
                       _KeepForLater(
                         job.failedSongs,
@@ -263,36 +264,4 @@ class _KeepForLater extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The output of yt-dlp. Follows the newest line until scrolled up.
-class _Log extends StatelessWidget {
-  final List<String> lines;
-  const _Log(this.lines);
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 200,
-    margin: const EdgeInsets.only(top: 16),
-    decoration: BoxDecoration(
-      color: Grays.window,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: SelectionArea(
-      child: ListView.builder(
-        reverse: true,
-        padding: const EdgeInsets.all(12),
-        itemCount: lines.length,
-        itemBuilder: (_, i) => Text(
-          lines[lines.length - 1 - i],
-          style: const TextStyle(
-            fontFamily: 'Consolas',
-            fontSize: 12,
-            height: 1.45,
-            color: Grays.faint,
-          ),
-        ),
-      ),
-    ),
-  );
 }

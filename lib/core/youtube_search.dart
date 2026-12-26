@@ -40,6 +40,19 @@ class YoutubeSearch {
   final void Function(int pid) killProcess;
   YoutubeSearch({required this.startProcess, required this.killProcess});
 
+  /// What yt-dlp says, newest last.
+  final List<String> log = [];
+
+  /// Called when there is more in [log].
+  void Function() onLog = () {};
+
+  void _say(String line) {
+    line = line.trimRight();
+    if (line.isEmpty || _cancelled) return;
+    log.add(line);
+    onLog();
+  }
+
   Process? _process;
   bool _cancelled = false;
 
@@ -52,7 +65,7 @@ class YoutubeSearch {
 
   static List<String> arguments(String text, {required bool music}) => [
     '--ignore-config', '--flat-playlist', '--dump-single-json', //
-    '--encoding', 'utf-8', '--playlist-end', '$count',
+    '--no-quiet', '--encoding', 'utf-8', '--playlist-end', '$count',
     // yt-dlp leaves the artist and length out of what it says about songs, but
     // YouTube's answer has them. This keeps that in a file.
     if (music) ...['--write-pages', '--trim-filenames', '60'],
@@ -65,6 +78,7 @@ class YoutubeSearch {
   /// Throws an [ImportProblem] if it doesn't work out.
   Future<List<YoutubeResult>> run(String text, {required bool music}) async {
     _cancelled = false;
+    log.clear();
     Directory? temp;
     try {
       temp = Directory.systemTemp.createTempSync('music-player-search');
@@ -75,21 +89,26 @@ class YoutubeSearch {
       );
       if (_cancelled) killProcess(p.pid);
       const decoder = Utf8Decoder(allowMalformed: true);
-      final [output, errors] = await Future.wait([
-        p.stdout.transform(decoder).join(),
-        p.stderr.transform(decoder).join(),
+      var json = '';
+      final errors = StringBuffer();
+      Stream<String> lines(Stream<List<int>> from) =>
+          from.transform(decoder).transform(const LineSplitter());
+      await Future.wait([
+        // The answer is a single line in between the messages.
+        lines(p.stdout).forEach((l) => l.startsWith('{') ? json = l : _say(l)),
+        lines(p.stderr).forEach((l) {
+          errors.writeln(l);
+          _say(l);
+        }),
       ]);
       final code = await p.exitCode;
       _process = null; // Windows may give its number to another program.
       if (_cancelled) return const [];
       if (code != 0) {
         throw ImportProblem(
-          ytDlpProblem(errors, otherwise: 'The search failed.'),
+          ytDlpProblem('$errors', otherwise: 'The search failed.'),
         );
       }
-      final json = const LineSplitter()
-          .convert(output)
-          .lastWhere((l) => l.startsWith('{'), orElse: () => '');
       final results = parse(jsonDecode(json) as Map<String, dynamic>);
       if (!music) return results;
       final details = <String, YoutubeResult>{};

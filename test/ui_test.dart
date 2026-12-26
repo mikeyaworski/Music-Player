@@ -1430,6 +1430,14 @@ void main() {
     expect(find.text('4:11'), findsOneWidget);
     expect(find.text('1:02:03'), findsOneWidget);
     await shot(t, 'search_youtube');
+    const said = '[youtube:search] Downloading page 1';
+    expect(find.text(said), findsNothing);
+    await t.tap(find.text('Show log'));
+    await t.pumpAndSettle();
+    expect(find.text(said), findsOneWidget);
+    await shot(t, 'search_log');
+    await t.tap(find.text('Hide log'));
+    await t.pumpAndSettle();
 
     await t.tap(find.text('YouTube Music'));
     await t.pump();
@@ -1445,6 +1453,7 @@ void main() {
     await t.tap(find.text('Import').last);
     await t.pump();
     await settle(t, () => shows('Not available'));
+    expect(find.text('ERROR: Not available'), findsOneWidget);
     await shot(t, 'search_failed');
     await t.tap(find.text('Import').first);
     await t.pump();

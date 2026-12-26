@@ -7,6 +7,7 @@ import '../core/youtube_search.dart';
 import '../platform.dart' as platform;
 import 'dialogs.dart';
 import 'theme.dart';
+import 'tool_log.dart';
 
 /// Looks [text] up on YouTube, and imports the result that the user picks.
 Future<void> searchAndImport(BuildContext context, String text) =>
@@ -49,6 +50,18 @@ class _SearchDialogState extends State<_SearchDialog> {
   YoutubeSearch? _search;
   String? _problem;
 
+  /// What yt-dlp said during each search.
+  final Map<bool, List<String>> _logs = {};
+
+  /// Whether the last thing done was an import rather than a search.
+  bool _imported = false;
+
+  /// Whether to show the log also when all went well.
+  bool _showLog = false;
+
+  List<String> get _log =>
+      _imported ? _app.importer.log : _logs[_music] ?? const [];
+
   /// The video that is being imported from here.
   String? _importing;
 
@@ -69,9 +82,16 @@ class _SearchDialogState extends State<_SearchDialog> {
   Future<void> _look() async {
     _search?.cancel();
     _search = null;
-    setState(() => _problem = null);
+    setState(() {
+      _problem = null;
+      _imported = false;
+    });
     if (_found.containsKey(_music)) return;
     final music = _music, search = _search = _app.newSearch();
+    _logs[music] = search.log;
+    search.onLog = () {
+      if (mounted && _search == search) setState(() {});
+    };
     List<YoutubeResult>? results;
     String? problem;
     try {
@@ -96,6 +116,7 @@ class _SearchDialogState extends State<_SearchDialog> {
   Future<void> _import(YoutubeResult r) async {
     setState(() {
       _importing = r.id;
+      _imported = true;
       _problem = null;
     });
     final song = widget.replacing;
@@ -196,6 +217,7 @@ class _SearchDialogState extends State<_SearchDialog> {
   @override
   Widget build(BuildContext context) {
     final job = _app.importer, colors = Theme.of(context).colorScheme;
+    final busy = _search != null || _importing != null;
     return ListenableBuilder(
       listenable: Listenable.merge([job, _app.library]),
       builder: (context, _) => AlertDialog(
@@ -251,10 +273,17 @@ class _SearchDialogState extends State<_SearchDialog> {
                 ),
               const SizedBox(height: 12),
               Expanded(child: _importing == null ? _results() : _progress()),
+              if (_log.isNotEmpty && (busy || _problem != null || _showLog))
+                ToolLog(_log),
             ],
           ),
         ),
         actions: [
+          if (!busy && _problem == null && _log.isNotEmpty)
+            TextButton(
+              onPressed: () => setState(() => _showLog = !_showLog),
+              child: Text(_showLog ? 'Hide log' : 'Show log'),
+            ),
           if (_importing != null && job.running)
             TextButton(onPressed: job.cancel, child: const Text('Stop')),
           TextButton(
