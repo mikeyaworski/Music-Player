@@ -71,7 +71,10 @@ Updater? createUpdater(String dataDir) {
   if (!kReleaseMode) return null;
   if (Platform.isWindows) {
     final app = File(Platform.resolvedExecutable).parent.path;
-    removeLeftovers(app);
+    if (removeLeftovers(app)) {
+      // Explorer would go on showing the old version's icon for the program.
+      _system.invokeMethod<void>('refreshIcons').ignore();
+    }
     return Updater(
       version: appVersion,
       asset: 'music-player.zip',

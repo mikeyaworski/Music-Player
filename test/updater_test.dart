@@ -180,7 +180,8 @@ void main() {
       final now = contents();
       final old = now.keys.where((k) => k.contains('.old-')).toList();
       expect(old, hasLength(2));
-      removeLeftovers(app.path);
+      expect(removeLeftovers(app.path), isTrue);
+      expect(removeLeftovers(app.path), isFalse);
       expect(contents(), {...needed, 'data/more/x': 'x', 'mine.txt': 'mine'});
     });
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shape that tool/make_icons.py draws, in the part that is always visible. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M34.56,48.24 V59.76 M44.28,41.4 V66.6 M54,34.56 V73.44 M63.72,43.2 V64.8 M73.44,38.52 V69.48"
+        android:strokeColor="#FFFFFF" android:strokeWidth="6.336"
+        android:strokeLineCap="round"/>
+</vector>

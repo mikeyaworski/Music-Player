@@ -39,6 +39,9 @@ std::wstring PickZip(HWND owner, const std::wstring& save_as);
 // Opens Explorer in the file's folder with the file selected.
 bool ShowInFolder(const std::wstring& file);
 
+// Makes Explorer read the icons of programs again, such as this one's.
+void RefreshIcons();
+
 // Opens a folder in Explorer.
 bool OpenFolder(HWND owner, const std::wstring& folder);
 

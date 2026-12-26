@@ -172,6 +172,15 @@ bool ShowInFolder(const std::wstring& file) {
   return SUCCEEDED(hr);
 }
 
+void RefreshIcons() {
+  wchar_t program[MAX_PATH];
+  const DWORD length = ::GetModuleFileNameW(nullptr, program, MAX_PATH);
+  if (length > 0 && length < MAX_PATH) {
+    ::SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, program, nullptr);
+  }
+  ::SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+}
+
 bool OpenFolder(HWND owner, const std::wstring& folder) {
   // "explore" only ever opens folders; it can't run a program.
   auto result = reinterpret_cast<INT_PTR>(::ShellExecuteW(

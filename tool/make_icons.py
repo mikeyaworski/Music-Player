@@ -8,7 +8,7 @@ import os
 import struct
 import zlib
 
-# Top and bottom of the background, behind a white note. Android's newer icons
+# Top and bottom of the background, behind white bars. Android's newer icons
 # have the same colors and shape in res/drawable.
 COLORS = {
     "purple": ((0x9A, 0x6B, 0xF5), (0x5F, 0x35, 0xC4)),
@@ -16,45 +16,16 @@ COLORS = {
     "green": ((0x20, 0xCC, 0x5E), (0x0C, 0x8C, 0x3C)),
     "red": ((0xFA, 0x65, 0x6E), (0xC2, 0x26, 0x32)),
 }
-# A note with a play triangle for a flag, on a square of 100 by 100. It is then
-# scaled around its middle, which goes to the middle of the icon.
-MIDDLE, SCALE = (50.3, 51.2), 1.4
-HEAD, RADII, TILT = (40.5, 67.0), (10.5, 8.0), math.radians(-20)
-STEM, STEM_BOTTOM = 48.0, 65.5
-FLAG = [(48.0, 30.0), (48.0, 53.0), (67.5, 41.5)]
-ROUNDING = 2.75  # Also half the width of the stem.
+# The bars of an equalizer with round ends: where each is, and how far its ends
+# reach from the middle, on a square of 100 by 100.
+BARS = [(-27, 8), (-13.5, 17.5), (0, 27), (13.5, 15), (27, 21.5)]
+HALF_WIDTH = 4.4
 
 
-def flag_distance(x, y):
-    best, inside = 1e9, True
-    for i in range(3):
-        (ax, ay), (bx, by) = FLAG[i], FLAG[(i + 1) % 3]
-        ex, ey, px, py = bx - ax, by - ay, x - ax, y - ay
-        t = max(0, min(1, (px * ex + py * ey) / (ex * ex + ey * ey)))
-        best = min(best, math.hypot(px - t * ex, py - t * ey))
-        inside = inside and ex * py - ey * px <= 0
-    return (-best if inside else best) - ROUNDING
-
-
-def head_distance(x, y):
-    """Close enough near the edge, which is all that matters."""
-    x, y = x - HEAD[0], y - HEAD[1]
-    u = x * math.cos(TILT) + y * math.sin(TILT)
-    v = y * math.cos(TILT) - x * math.sin(TILT)
-    a = math.hypot(u / RADII[0], v / RADII[1])
-    b = math.hypot(u / RADII[0] ** 2, v / RADII[1] ** 2)
-    return a * (a - 1) / b if b else -RADII[1]
-
-
-def stem_distance(x, y):
-    return max(abs(x - STEM) - ROUNDING, y - STEM_BOTTOM, FLAG[0][1] - y)
-
-
-def note_distance(x, y):
-    """How far outside of the note a point of the icon is, in icon sizes."""
-    x = (x - 0.5) * 100 / SCALE + MIDDLE[0]
-    y = (y - 0.5) * 100 / SCALE + MIDDLE[1]
-    return min(d(x, y) for d in (flag_distance, head_distance, stem_distance)) * SCALE / 100
+def bars_distance(x, y):
+    """How far outside of the bars a point of the icon is, in icon sizes."""
+    x, y = (x - 0.5) * 100, abs(y - 0.5) * 100
+    return min(math.hypot(x - at, max(0, y - reach)) for at, reach in BARS) / 100 - HALF_WIDTH / 100
 
 
 def draw(size, color):
@@ -65,11 +36,11 @@ def draw(size, color):
         for i in range(size):
             x, y = (i + 0.5) / size, (j + 0.5) / size
             disc = 0.5 + (0.48 - math.hypot(x - 0.5, y - 0.5)) * size
-            note = 0.5 - note_distance(x, y) * size
-            disc, note = max(0, min(1, disc)), max(0, min(1, note))
+            bars = 0.5 - bars_distance(x, y) * size
+            disc, bars = max(0, min(1, disc)), max(0, min(1, bars))
             for a, b in zip(*COLORS[color]):
                 c = a + (b - a) * y
-                row.append(round(c + (255 - c) * note))
+                row.append(round(c + (255 - c) * bars))
             row.append(round(255 * disc))
         rows.append(bytes(row))
     return rows

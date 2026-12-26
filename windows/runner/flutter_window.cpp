@@ -118,6 +118,9 @@ void FlutterWindow::SetUpChannel() {
       const auto* color = std::get_if<std::string>(call.arguments());
       if (color) ShowIcon(*color);
       result->Success();
+    } else if (call.method_name() == "refreshIcons") {
+      RefreshIcons();
+      result->Success();
     } else if (call.method_name() == "claimKeys") {
       const auto* claim = std::get_if<bool>(call.arguments());
       media_controls_->ClaimKeys(claim && *claim);

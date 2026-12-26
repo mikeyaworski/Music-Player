@@ -21,6 +21,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
 - **The app's icon** has the accent color. Android changes it once you leave the
   app, and may take it off the home screen; it is still among all apps then. On
   Windows and macOS it is the icon in the taskbar and the Dock while the app runs.
+  The program file itself is always purple.
 - **YouTube**: a song's menu can search for alternatives by its title and artist,
   and open the video it came from if the file name ends in the video's ID, as in
   `Artist - Title [video id].m4a`. Both open in the browser.

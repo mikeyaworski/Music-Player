@@ -296,11 +296,14 @@ void _install(File zip, String app) {
   }
 }
 
-/// Deletes what an update left in the app's folder, once nothing uses it.
-void removeLeftovers(String app) {
+/// Deletes what an update left in the app's folder, once nothing uses it. True
+/// if there was anything, so if the app was just updated.
+bool removeLeftovers(String app) {
+  var any = false;
   try {
     for (final f in Directory(app).listSync(recursive: true)) {
       if (f is! File || !_leftover.hasMatch(f.path)) continue;
+      any = true;
       try {
         f.deleteSync();
       } on FileSystemException {
@@ -310,4 +313,5 @@ void removeLeftovers(String app) {
   } on FileSystemException {
     // Not worth a message.
   }
+  return any;
 }
