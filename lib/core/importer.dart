@@ -307,7 +307,8 @@ class YoutubeImport extends ChangeNotifier {
 
   double get progress => total == 0 ? 0 : (done + fraction) / total;
 
-  /// Imports everything that [links] lead to, one after the other. Returns true
+  /// Imports everything that [links] lead to, one after the other, and then the
+  /// playlists in [files], which are looked up like those on Spotify. Returns true
   /// if it ran to the end. [have] holds the IDs already there. A link to a video
   /// in a playlist gets just that video, unless [wholePlaylist] is set.
   /// [onPlaylist] gets each playlist's videos in order, once they are done, in
@@ -318,6 +319,7 @@ class YoutubeImport extends ChangeNotifier {
     String folder,
     Set<String> have, {
     bool wholePlaylist = false,
+    List<SpotifyPlaylist> files = const [],
     Future<void> Function(String name, List<String> ids)? onPlaylist,
     String? Function(SpotifyTrack track)? findHere,
   }) async {
@@ -336,7 +338,9 @@ class YoutubeImport extends ChangeNotifier {
     Directory? temp;
     final all = <_Item>{};
     try {
-      final targets = ImportLink.all(links);
+      final targets = links.trim().isEmpty && files.isNotEmpty
+          ? const <ImportLink>[]
+          : ImportLink.all(links);
       temp = Directory.systemTemp.createTempSync('music-player-import');
       await _need('yt-dlp', ['--version'], temp);
       await _need('ffmpeg', ['-version'], temp);
@@ -347,6 +351,21 @@ class YoutubeImport extends ChangeNotifier {
       _Item video(String id) => videos.putIfAbsent(id, () => _Item(id: id));
       final problems = <String>[], notices = <String>[];
       var entryCount = 0;
+      void addTracks(SpotifyPlaylist list) {
+        if (list.notice case final notice?) notices.add(notice);
+        entryCount += list.tracks.length;
+        lists.add((
+          name: list.name,
+          items: {
+            for (final t in list.tracks)
+              tracks.putIfAbsent(
+                t.uri,
+                () => _Item(track: t, path: findHere?.call(t)),
+              ),
+          },
+        ));
+      }
+
       for (final target in targets) {
         final playlist = target.playlist, spotify = target.spotify;
         try {
@@ -358,18 +377,7 @@ class YoutubeImport extends ChangeNotifier {
             );
             if (_cancelled) return false;
             _log('[spotify] ${list.name}: ${list.tracks.length} songs');
-            if (list.notice case final notice?) notices.add(notice);
-            entryCount += list.tracks.length;
-            lists.add((
-              name: list.name,
-              items: {
-                for (final t in list.tracks)
-                  tracks.putIfAbsent(
-                    t.uri,
-                    () => _Item(track: t, path: findHere?.call(t)),
-                  ),
-              },
-            ));
+            addTracks(list);
           } else if (playlist == null ||
               target.video != null && !wholePlaylist) {
             lists.add((name: null, items: {video(target.video!)}));
@@ -385,11 +393,12 @@ class YoutubeImport extends ChangeNotifier {
           }
         } on ImportProblem catch (e) {
           if (e is NeedsSpotifyAccount) needsAccount = true;
-          if (targets.length == 1) rethrow;
+          if (targets.length == 1 && files.isEmpty) rethrow;
           // Do the others.
           problems.add('Playlist ${spotify ?? playlist}: ${e.message}');
         }
       }
+      files.forEach(addTracks);
       if (_cancelled) return false;
       if (problems.isNotEmpty) problem = problems.join('\n');
       if (notices.isNotEmpty) notice = notices.join('\n');
@@ -429,7 +438,9 @@ class YoutubeImport extends ChangeNotifier {
               if (!_cancelled) added++;
             }
           } on ImportProblem catch (e) {
-            if (targets.length == 1 && name == null) rethrow;
+            if (targets.length == 1 && files.isEmpty && name == null) {
+              rethrow;
+            }
             if (!_cancelled) {
               failures.add((title: item.title ?? item.id!, reason: e.message));
             }

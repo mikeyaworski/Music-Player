@@ -36,6 +36,9 @@ std::wstring PickFolder(HWND owner);
 // Returns an empty string if cancelled.
 std::wstring PickZip(HWND owner, const std::wstring& save_as);
 
+// Asks for a CSV file, or a ZIP of those. Returns an empty string if cancelled.
+std::wstring PickSongList(HWND owner);
+
 // Opens Explorer in the file's folder with the file selected.
 bool ShowInFolder(const std::wstring& file);
 

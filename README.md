@@ -74,10 +74,14 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   library yet, going by its artist and title, is looked up on YouTube Music and
   then YouTube, and only imported if the artist, title and length fit. The rest
   can go on the Download later list. Without an account, Spotify shows no more than
-  100 songs of a playlist. Split a longer one into several and paste all their links,
-  or connect your own account, for which you register a free app with Spotify. The
-  account that registers it needs Premium.
+  100 songs of a playlist. For a longer one, use a CSV file as below, or connect your
+  own account, for which you register a free app with Spotify. The account that
+  registers it needs Premium.
   Spotify's own playlists stop at 100 songs even then.
+- **CSV files** of playlists can be imported in the same way, whatever their length:
+  those that [Exportify](https://exportify.app) and
+  [TuneMyMusic](https://www.tunemymusic.com) make, also with several playlists in
+  one file or as a ZIP, and others with columns for the title and artist.
 - **Replace…** in a song's menu, on Windows, looks for another version of it and
   imports the one you choose. You can then listen to both, and either keep the
   new one, which deletes the original and takes its place in your playlists and

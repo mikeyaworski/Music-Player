@@ -1,9 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../core/importer.dart';
+import '../core/song_list_file.dart';
+import '../core/spotify.dart';
 import '../core/spotify_account.dart';
+import '../platform.dart' as platform;
 import 'dialogs.dart';
 import 'theme.dart';
 import 'tool_log.dart';
@@ -20,6 +25,108 @@ class _ImportDialog extends StatefulWidget {
 class _ImportDialogState extends State<_ImportDialog> {
   final _link = TextEditingController();
   bool _makePlaylist = true, _wholePlaylist = false;
+
+  /// The playlists in the CSV files that were chosen, and those of them that the
+  /// user doesn't want.
+  final List<SpotifyPlaylist> _files = [];
+  final Set<SpotifyPlaylist> _unwanted = {};
+  String? _fileProblem;
+
+  List<SpotifyPlaylist> get _wanted => [
+    for (final l in _files)
+      if (!_unwanted.contains(l)) l,
+  ];
+
+  Future<void> _choose() async {
+    String? problem;
+    var found = const <SpotifyPlaylist>[];
+    try {
+      final file = await platform.pickSongList();
+      if (file == null) return;
+      found = readSongLists(
+        file.uri.pathSegments.last,
+        await file.readAsBytes(),
+      );
+    } on ImportProblem catch (e) {
+      problem = e.message;
+    } on FileSystemException catch (e) {
+      problem = 'Couldn\'t open it: ${e.osError?.message ?? e.message}';
+    } on PlatformException catch (e) {
+      problem = 'Couldn\'t open it: ${e.message}';
+    }
+    if (!mounted) return;
+    setState(() {
+      _fileProblem = problem;
+      _files.addAll(found);
+    });
+  }
+
+  void _want(SpotifyPlaylist list, bool on) =>
+      setState(() => on ? _unwanted.remove(list) : _unwanted.add(list));
+
+  /// Lets the user choose a file, and which of the playlists in it to import.
+  List<Widget> _fileRows() => [
+    Row(
+      children: [
+        Expanded(
+          child: Text(
+            _files.isEmpty
+                ? 'Or a CSV file from Exportify or TuneMyMusic, which can be of '
+                      'any length.'
+                : '${_wanted.length} of ${_files.length} '
+                      '${_files.length == 1 ? 'playlist' : 'playlists'} from '
+                      'files, with '
+                      '${count(_wanted.fold(0, (n, l) => n + l.tracks.length))}',
+          ),
+        ),
+        const SizedBox(width: 12),
+        if (_files.isNotEmpty)
+          TextButton(
+            onPressed: () => setState(() {
+              _files.clear();
+              _unwanted.clear();
+            }),
+            child: const Text('Clear'),
+          ),
+        FilledButton.tonal(
+          onPressed: _choose,
+          child: Text(_files.isEmpty ? 'Choose file…' : 'Add file…'),
+        ),
+      ],
+    ),
+    if (_fileProblem case final problem?)
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          problem,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
+    if (_files.isNotEmpty)
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 200),
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              for (final l in _files)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    l.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  secondary: Text(count(l.tracks.length)),
+                  value: !_unwanted.contains(l),
+                  onChanged: (on) => _want(l, on!),
+                ),
+            ],
+          ),
+        ),
+      ),
+  ];
 
   /// Empty until the field holds nothing but usable links.
   List<ImportLink> get _targets {
@@ -42,16 +149,19 @@ class _ImportDialogState extends State<_ImportDialog> {
     final text = Theme.of(context).textTheme;
     final targets = _targets;
     final both = targets.any((t) => t.video != null && t.playlist != null);
-    final playlists = targets
-        .where(
-          (t) =>
-              t.spotify != null ||
-              t.playlist != null && (t.video == null || _wholePlaylist),
-        )
-        .length;
-    final spotify = targets.any((t) => t.spotify != null);
+    final playlists =
+        targets
+            .where(
+              (t) =>
+                  t.spotify != null ||
+                  t.playlist != null && (t.video == null || _wholePlaylist),
+            )
+            .length +
+        _wanted.length;
+    final spotify = targets.any((t) => t.spotify != null) || _wanted.isNotEmpty;
     void start() => app.importFromYoutube(
       _link.text,
+      files: _wanted,
       wholePlaylist: _wholePlaylist,
       makePlaylist: _makePlaylist,
     );
@@ -111,7 +221,9 @@ class _ImportDialogState extends State<_ImportDialog> {
                       onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => start(),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
+                    ..._fileRows(),
+                    const SizedBox(height: 8),
                     if (both)
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -144,7 +256,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                     Text(
                       'yt-dlp downloads songs as M4A into your music folder. '
                       'Songs you already have are skipped.'
-                      '${spotify ? ' Songs from Spotify are looked up on YouTube.' : ''}',
+                      '${spotify ? ' Songs from Spotify and files are looked up on YouTube.' : ''}',
                       style: text.bodyMedium!.copyWith(color: Grays.faint),
                     ),
                     if (job.notice case final notice?)

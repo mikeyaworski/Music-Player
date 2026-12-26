@@ -61,7 +61,7 @@ class SpotifyPlaylist {
       if (ask == null) {
         throw const NeedsSpotifyAccount(
           'Spotify doesn\'t show that playlist to everybody. If it is private, '
-          'make it public, or connect Spotify.',
+          'make it public, choose a CSV file of it, or connect Spotify.',
         );
       }
       throw const ImportProblem(
@@ -85,8 +85,8 @@ class SpotifyPlaylist {
     if (shown >= limit && ask == null && !bySpotify) {
       throw NeedsSpotifyAccount(
         '"${list.name}" has ${total ?? 'maybe more than $limit'} songs, but '
-        'without an account Spotify only shows $shown. Split it into public '
-        'playlists of up to $limit and paste all their links, or connect '
+        'without an account Spotify only shows $shown. Save it as '
+        'CSV with Exportify or TuneMyMusic and choose that file, or connect '
         'Spotify.',
       );
     }
@@ -96,7 +96,7 @@ class SpotifyPlaylist {
       notice:
           'Spotify only shows $shown songs of "${list.name}", which has '
           '${total ?? 'maybe more'}. To get the others, copy them to a playlist '
-          'of your own and import that.',
+          'of your own, save that as CSV and import the file.',
     );
   }
 
@@ -223,7 +223,12 @@ class TrackMatcher {
     return _readings(artist, title).any((r) {
       if (_titleKey(r.title) != wanted) return false;
       final by = _words(r.artist);
-      return track.artists.any((a) => by.containsAll(_words(a)));
+      return track.artists.any(
+        (a) =>
+            by.containsAll(_words(a)) ||
+            // It can be several artists, if that's all that is known.
+            a.split(RegExp(r',\s|;')).any((one) => by.containsAll(_words(one))),
+      );
     });
   }
 

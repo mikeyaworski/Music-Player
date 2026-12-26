@@ -77,10 +77,13 @@ void FlutterWindow::SetUpChannel() {
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     if (call.method_name() == "pickFolder" ||
         call.method_name() == "pickFile" ||
+        call.method_name() == "pickSongList" ||
         call.method_name() == "pickSaveFile") {
       const auto* name = std::get_if<std::string>(call.arguments());
       std::wstring path = call.method_name() == "pickFolder"
                               ? PickFolder(GetHandle())
+                          : call.method_name() == "pickSongList"
+                              ? PickSongList(GetHandle())
                               : PickZip(GetHandle(), name ? ToWide(*name) : L"");
       if (path.empty()) {
         result->Success();

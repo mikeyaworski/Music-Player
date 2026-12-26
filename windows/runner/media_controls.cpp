@@ -150,6 +150,18 @@ std::wstring PickZip(HWND owner, const std::wstring& save_as) {
   return ShowDialog(dialog.get(), owner);
 }
 
+std::wstring PickSongList(HWND owner) {
+  winrt::com_ptr<IFileDialog> dialog;
+  if (FAILED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr,
+                                CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(dialog.put())))) {
+    return L"";
+  }
+  const COMDLG_FILTERSPEC types[] = {{L"CSV, ZIP", L"*.csv;*.zip"}};
+  dialog->SetFileTypes(1, types);
+  return ShowDialog(dialog.get(), owner);
+}
+
 std::wstring PickFolder(HWND owner) {
   winrt::com_ptr<IFileOpenDialog> dialog;
   if (FAILED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr,

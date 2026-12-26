@@ -164,6 +164,12 @@ Future<Uint8List?> openZip() async {
   return path == null ? null : File(path).readAsBytes();
 }
 
+/// Asks for a CSV, or a ZIP of those, on Windows. Null if the user cancelled.
+Future<File?> pickSongList() async {
+  final path = await _system.invokeMethod<String>('pickSongList');
+  return path == null ? null : File(path);
+}
+
 Future<String?> pickFolderWithSystemDialog() async {
   final path = await _system.invokeMethod<String>('pickFolder');
   return Platform.isWindows ? path?.replaceAll('\\', '/') : path;

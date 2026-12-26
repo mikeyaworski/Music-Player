@@ -303,6 +303,7 @@ class AppModel {
     String links, {
     required bool wholePlaylist,
     required bool makePlaylist,
+    List<SpotifyPlaylist> files = const [],
     bool quiet = false,
   }) async {
     final root = library.root;
@@ -315,6 +316,7 @@ class AppModel {
       root,
       have(),
       wholePlaylist: wholePlaylist,
+      files: files,
       findHere: (track) => matcher.find(track)?.path,
       onPlaylist: (name, ids) async {
         if (!makePlaylist || name.isEmpty || library.root != root) return;

@@ -7,6 +7,7 @@ import 'package:music_player/core/importer.dart';
 import 'package:music_player/core/library.dart';
 import 'package:music_player/core/loudness.dart';
 import 'package:music_player/core/playlists.dart';
+import 'package:music_player/core/spotify.dart';
 import 'package:music_player/engine/audio_engine.dart';
 import 'package:music_player/player.dart';
 
@@ -267,6 +268,35 @@ void main() {
       ]);
       expect(app.imported, hasLength(4));
       expect(app.importer.done, app.importer.total);
+    });
+
+    test('imports playlists from files too, with links or without', () async {
+      Future<void> files(String links) => app.importFromYoutube(
+        links,
+        wholePlaylist: false,
+        makePlaylist: true,
+        files: [
+          for (final (name, tunes) in [
+            ('File', [2, 1]),
+            ('Second', [1, 5]),
+          ])
+            SpotifyPlaylist(name, [
+              for (final n in tunes) SpotifyTrack('u$n', 'Tune $n', ['Band']),
+            ]),
+        ],
+      );
+      await files('');
+      expect(app.importer.problem, null);
+      expect((app.importer.added, app.importer.repeats), (2, 1));
+      expect(made('File'), ['video000002', 'video000001']);
+      expect(made('Second'), ['video000001']);
+      expect(app.importer.failedSongs, ['Band - Tune 5']);
+
+      await files('$link https://www.youtube.com/playlist?list=PLgone');
+      expect(app.importer.problem, contains('PLgone'));
+      expect(made(), all);
+      // Two videos, each by the link and by the file.
+      expect(app.importer.alreadyHere, 4);
     });
 
     test('doesn\'t download a video that is here under another name', () async {

@@ -1368,6 +1368,43 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('offers the playlists in a CSV file', (t) async {
+    await start(t);
+    final csv = File('${dir.path}/export.csv')
+      ..writeAsStringSync(
+        'Track name,Artist name,Album,Playlist name,Type,ISRC,Spotify - id\n'
+        'One,A,,Summer,Playlist,,1\nTwo,A,,Summer,Playlist,,2\n'
+        'Three,A,,Winter,Playlist,,3\n',
+      );
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('music_player/windows'),
+      (call) async => call.method == 'pickSongList' ? csv.path : null,
+    );
+    await t.tap(find.byTooltip('Import from YouTube or Spotify'));
+    await t.pumpAndSettle();
+    await t.runAsync(() async {
+      await t.tap(find.text('Choose file…'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await t.pumpAndSettle();
+    expect(
+      find.text('2 of 2 playlists from files, with 3 songs'),
+      findsOneWidget,
+    );
+    expect(find.text('Create 2 playlists too'), findsOneWidget);
+    await t.tap(find.text('Winter'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('1 of 2 playlists from files, with 2 songs'),
+      findsOneWidget,
+    );
+    await shot(t, 'import_csv');
+    await t.tap(find.text('Clear'));
+    await t.pumpAndSettle();
+    expect(find.text('Choose file…'), findsOneWidget);
+    await finish(t);
+  });
+
   testWidgets('offers an account for Spotify playlists only if needed', (
     t,
   ) async {
