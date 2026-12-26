@@ -1,0 +1,3 @@
+file: 4234 bytes, 3a2cc25ea2eca294f0ee246e4f0eac9b3ea617467c66a5325f0aa5e316252e7f  -
+release, Dec 25, 2026, PrivateKeyEntry, 
+Certificate fingerprint (SHA-256): 8F:AF:AE:5A:E2:ED:32:4D:5F:2E:D4:40:EB:E2:5E:3C:CC:00:2A:DA:92:64:D0:B8:B4:17:B4:F9:50:53:CC:F9

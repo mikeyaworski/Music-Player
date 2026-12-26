@@ -1,0 +1,30 @@
+{
+  "version": {
+    "result": "success",
+    "outputs": {
+      "tag": "v1.10.0",
+      "build": "true",
+      "publish": "true"
+    }
+  },
+  "signing": {
+    "result": "success",
+    "outputs": {}
+  },
+  "macos": {
+    "result": "success",
+    "outputs": {}
+  },
+  "windows": {
+    "result": "success",
+    "outputs": {}
+  },
+  "android": {
+    "result": "success",
+    "outputs": {}
+  },
+  "release": {
+    "result": "success",
+    "outputs": {}
+  }
+}

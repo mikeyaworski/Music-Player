@@ -1,0 +1,235 @@
+Downloading Linux x64 Dart SDK from Flutter engine 9cd60c2018612c4602571f959abc20236181c996...
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0 46 254.8M  46 119.4M   0      0 119.0M      0   00:02   00:01   00:01 119.1M100 254.8M 100 254.8M   0      0 140.6M      0   00:01   00:01         119.1M100 254.8M 100 254.8M   0      0 140.6M      0   00:01   00:01         119.1M100 254.8M 100 254.8M   0      0 140.6M      0   00:01   00:01         119.1M
+Building flutter tool...
+Resolving dependencies...
+Downloading packages...
++ _fe_analyzer_shared 107.0.0 (112.0.0 available)
++ analyzer 14.3.0 (14.8.0 available)
++ archive 3.6.1 (4.8.1 available)
++ args 2.7.0
++ async 2.13.1
++ boolean_selector 2.1.2
++ browser_launcher 1.2.0
++ built_collection 5.1.2 (6.0.0 available)
++ built_value 8.13.0 (8.13.1 available)
++ checked_yaml 2.0.4
++ cli_config 0.2.0
++ clock 1.1.3
++ code_assets 2.1.0 (2.2.0 available)
++ code_builder 4.12.0 (4.13.0 available)
++ collection 1.19.1
++ completion 1.0.2
++ convert 3.1.2
++ coverage 1.15.1 (1.16.2 available)
++ crypto 3.0.7 (3.0.8 available)
++ csslib 1.0.2
++ dap 1.4.0
++ dap_adapters 1.1.0
++ dart_service_protocol_shared 0.0.3
++ dart_style 3.1.13 (3.1.14 available)
++ data_assets 0.20.0
++ dds 6.0.0
++ dds_service_extensions 2.1.0
++ devtools_shared 15.0.0
++ dtd 4.0.0
++ dwds 28.0.0
++ extension_discovery 2.1.0 (2.1.1 available)
++ fake_async 1.3.3
++ ffi 2.2.0
++ file 7.0.1
++ file_testing 3.1.0
++ fixnum 1.1.1
++ flutter_template_images 5.0.0 (5.0.1 available)
++ frontend_server_client 4.0.0 (4.2.0 available)
++ glob 2.2.0
++ graphs 2.3.2
++ hooks 2.2.0
++ hooks_runner 1.6.4 (2.0.0 available)
++ html 0.15.7 (0.15.8 available)
++ http 1.6.0 (1.7.0 available)
++ http_multi_server 3.2.2 (3.2.3 available)
++ http_parser 4.1.2 (4.1.3 available)
++ intl 0.20.3
++ io 1.1.0
++ json_annotation 4.12.0
++ json_rpc_2 4.1.0
++ logging 1.3.0
++ matcher 0.12.20
++ meta 1.19.0
++ mime 2.1.0
++ multicast_dns 0.3.3+1
++ mustache_template 2.0.6
++ native_stack_traces 0.6.1 (0.7.3 available)
++ node_preamble 2.0.2
++ package_config 2.2.0 (3.0.0 available)
++ path 1.9.1
++ petitparser 7.1.0 (7.4.0 available)
++ platform 3.2.0
++ pool 1.5.3
++ process 5.0.6
++ pub_semver 2.2.1
++ pubspec_parse 1.6.0 (1.7.0 available)
++ record_use 1.1.1
++ shelf 1.4.2 (1.4.3 available)
++ shelf_packages_handler 3.0.2 (3.0.3 available)
++ shelf_proxy 1.0.5
++ shelf_static 1.1.3 (1.2.1 available)
++ shelf_web_socket 3.0.0
++ source_map_stack_trace 2.1.2
++ source_maps 0.10.14
++ source_span 1.10.2
++ sprintf 7.0.0
++ sse 5.0.0
++ stack_trace 1.12.2
++ standard_message_codec 0.0.1+5
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ sync_http 0.3.1 (0.3.2 available)
++ term_glyph 1.2.2
++ test 1.32.0 (1.34.0 available)
++ test_api 0.7.14 (0.7.16 available)
++ test_core 0.6.20 (0.6.22 available)
++ typed_data 1.4.0
++ unified_analytics 8.4.0
++ uuid 4.6.0 (4.7.0 available)
++ vm_service 15.3.0 (15.4.0 available)
++ vm_service_interface 2.0.1
++ vm_snapshot_analysis 0.7.6
++ watcher 1.2.1
++ web 1.1.1 (1.1.2 available)
++ web_socket 1.0.1
++ web_socket_channel 3.0.3
++ webdriver 3.2.0
++ webkit_inspection_protocol 1.2.1
++ xml 6.6.1 (7.4.0 available)
++ yaml 3.1.4
++ yaml_edit 2.2.4
+Changed 101 dependencies!
+33 packages have newer versions incompatible with dependency constraints.
+Try `dart pub outdated` for more information.
+[1/10] Material Fonts                                              203ms
+[2/10] Gradle Wrapper                                                7ms
+[3/10] Flutter SDK
+  ├─ [1/5] sky_engine                                               69ms
+  ├─ [2/5] flutter_gpu                                               8ms
+  ├─ [3/5] flutter_patched_sdk                                     146ms
+  ├─ [4/5] flutter_patched_sdk_product                             130ms
+  └─ [5/5] linux-x64                                               841ms
+[10/10] linux-x64/font-subset                                       23ms
+[1/1] Android SDK
+  ├─ [1/6] android-arm-profile/linux-x64                            71ms
+  ├─ [2/6] android-arm-release/linux-x64                            58ms
+  ├─ [3/6] android-arm64-profile/linux-x64                          63ms
+  ├─ [4/6] android-arm64-release/linux-x64                          58ms
+  ├─ [5/6] android-x64-profile/linux-x64                            75ms
+  └─ [6/6] android-x64-release/linux-x64                            55ms
+Resolving dependencies...
+Downloading packages...
+  material_color_utilities 0.13.0 (0.13.1 available)
+  test_api 0.7.14 (0.7.16 available)
+  vector_math 2.4.3 (2.4.4 available)
+Got dependencies!
+3 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Running Gradle task 'assembleRelease'...                        
+Loading package information...                                                  
+Loading local repository...                                                     
+[                                       ] 3% Loading local repository...        
+[                                       ] 3% Fetch remote repository...         
+[=                                      ] 3% Fetch remote repository...         
+[=                                      ] 4% Fetch remote repository...         
+[=                                      ] 5% Fetch remote repository...         
+[==                                     ] 5% Fetch remote repository...         
+[==                                     ] 6% Fetch remote repository...         
+[==                                     ] 7% Fetch remote repository...         
+[==                                     ] 7% Computing updates...               
+[===                                    ] 8% Computing updates...               
+[===                                    ] 10% Computing updates...              
+[===                                    ] 10% Installing NDK (Side by side) 28.2
+[===                                    ] 10% Downloading android-ndk-r28c-linux
+[====                                   ] 10% Downloading android-ndk-r28c-linux
+[====                                   ] 11% Downloading android-ndk-r28c-linux
+[====                                   ] 12% Downloading android-ndk-r28c-linux
+[=====                                  ] 13% Downloading android-ndk-r28c-linux
+[=====                                  ] 14% Downloading android-ndk-r28c-linux
+[=====                                  ] 15% Downloading android-ndk-r28c-linux
+[======                                 ] 15% Downloading android-ndk-r28c-linux
+[======                                 ] 16% Downloading android-ndk-r28c-linux
+[======                                 ] 17% Downloading android-ndk-r28c-linux
+[=======                                ] 18% Downloading android-ndk-r28c-linux
+[=======                                ] 19% Downloading android-ndk-r28c-linux
+[=======                                ] 20% Downloading android-ndk-r28c-linux
+[========                               ] 20% Downloading android-ndk-r28c-linux
+[========                               ] 21% Downloading android-ndk-r28c-linux
+[========                               ] 22% Downloading android-ndk-r28c-linux
+[=========                              ] 23% Downloading android-ndk-r28c-linux
+[=========                              ] 24% Downloading android-ndk-r28c-linux
+[=========                              ] 25% Downloading android-ndk-r28c-linux
+[==========                             ] 25% Downloading android-ndk-r28c-linux
+[==========                             ] 26% Downloading android-ndk-r28c-linux
+[==========                             ] 27% Downloading android-ndk-r28c-linux
+[===========                            ] 28% Downloading android-ndk-r28c-linux
+[===========                            ] 29% Downloading android-ndk-r28c-linux
+[===========                            ] 30% Downloading android-ndk-r28c-linux
+[============                           ] 30% Downloading android-ndk-r28c-linux
+[============                           ] 31% Downloading android-ndk-r28c-linux
+[============                           ] 32% Downloading android-ndk-r28c-linux
+[============                           ] 33% Downloading android-ndk-r28c-linux
+[============                           ] 33% Unzipping...                      
+[============                           ] 33% Unzipping... android-ndk-r28c/    
+[============                           ] 33% Unzipping... android-ndk-r28c/READ
+[=============                          ] 33% Unzipping... android-ndk-r28c/READ
+[=============                          ] 33% Unzipping... android-ndk-r28c/meta
+[=============                          ] 33% Unzipping... android-ndk-r28c/shad
+[=============                          ] 33% Unzipping... android-ndk-r28c/ndk-
+[=============                          ] 33% Unzipping... android-ndk-r28c/wrap
+[=============                          ] 33% Unzipping... android-ndk-r28c/ndk-
+[=============                          ] 33% Unzipping... android-ndk-r28c/tool
+[=============                          ] 34% Unzipping... android-ndk-r28c/tool
+[=============                          ] 35% Unzipping... android-ndk-r28c/tool
+[==============                         ] 35% Unzipping... android-ndk-r28c/tool
+[==============                         ] 36% Unzipping... android-ndk-r28c/tool
+[==============                         ] 37% Unzipping... android-ndk-r28c/tool
+[===============                        ] 38% Unzipping... android-ndk-r28c/tool
+[===============                        ] 39% Unzipping... android-ndk-r28c/tool
+[===============                        ] 40% Unzipping... android-ndk-r28c/tool
+[================                       ] 40% Unzipping... android-ndk-r28c/tool
+[================                       ] 41% Unzipping... android-ndk-r28c/tool
+[================                       ] 42% Unzipping... android-ndk-r28c/tool
+[=================                      ] 43% Unzipping... android-ndk-r28c/tool
+[=================                      ] 44% Unzipping... android-ndk-r28c/tool
+[=================                      ] 45% Unzipping... android-ndk-r28c/tool
+[==================                     ] 45% Unzipping... android-ndk-r28c/tool
+[==================                     ] 46% Unzipping... android-ndk-r28c/tool
+[==================                     ] 47% Unzipping... android-ndk-r28c/tool
+[===================                    ] 48% Unzipping... android-ndk-r28c/tool
+[===================                    ] 49% Unzipping... android-ndk-r28c/tool
+[===================                    ] 50% Unzipping... android-ndk-r28c/tool
+[====================                   ] 50% Unzipping... android-ndk-r28c/tool
+[====================                   ] 51% Unzipping... android-ndk-r28c/tool
+[====================                   ] 52% Unzipping... android-ndk-r28c/tool
+[=====================                  ] 53% Unzipping... android-ndk-r28c/tool
+[=====================                  ] 54% Unzipping... android-ndk-r28c/tool
+[=====================                  ] 54% Unzipping... android-ndk-r28c/buil
+[=====================                  ] 54% Unzipping... android-ndk-r28c/sour
+[=====================                  ] 54% Unzipping... android-ndk-r28c/NOTI
+[=====================                  ] 54% Unzipping... android-ndk-r28c/ndk-
+[=====================                  ] 54% Unzipping... android-ndk-r28c/NOTI
+[=====================                  ] 54% Unzipping... android-ndk-r28c/pyth
+[=====================                  ] 54% Unzipping... android-ndk-r28c/preb
+[=====================                  ] 54% Unzipping... android-ndk-r28c/ndk-
+[=====================                  ] 54% Unzipping... android-ndk-r28c/sour
+[=====================                  ] 54% Unzipping... android-ndk-r28c/simp
+[=====================                  ] 55% Unzipping... android-ndk-r28c/simp
+[=====================                  ] 55% Unzipping... android-ndk-r28c/CHAN
+[=======================================] 100% Unzipping... android-ndk-r28c/CHA
+
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 7748 bytes (99.5% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Running Gradle task 'assembleRelease'...                          251.1s
+✓ Built build/app/outputs/flutter-apk/app-release.apk (19.2MB)
+V2 Signer: certificate DN: CN=mikeyaworski
+V2 Signer: certificate SHA-256 digest: 8fafae5ae2ed324d5f2ed440ebe25e3ccc002ada9264d0b8b417b4f95053ccf9
+V2 Signer: certificate SHA-1 digest: a35a735fa152544a00f7fd9c7e4c804141b9e3ac
+V2 Signer: certificate MD5 digest: 65214db57b586ccff0e93e7c06d31ff1
