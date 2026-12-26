@@ -1308,6 +1308,8 @@ void main() {
     final name = t.getRect(find.text('cafe del mar bjork'));
     final remove = t.getRect(find.byTooltip('Remove').last);
     expect(name.left - remove.right, inInclusiveRange(0, 24));
+    // And level with it, although this song has a second line.
+    expect(remove.center.dy, moreOrLessEquals(name.center.dy, epsilon: 1));
 
     // Only the names can be clicked, not the row around them.
     final typed = t.getRect(find.text('cafe del mar bjork'));

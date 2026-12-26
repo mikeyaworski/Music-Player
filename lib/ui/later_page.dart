@@ -114,6 +114,48 @@ class _LaterPageState extends State<LaterPage> {
     );
   }
 
+  Widget _row(String song, Color accent) {
+    // The buttons are level with the name, also if there is more below it.
+    const height = 40.0;
+    final buttons = SizedBox(height: height, child: _buttons(song));
+    // Next to the name, as the other side can be far away. On a phone it isn't.
+    final phone = platform.isPhone;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(phone ? 16 : 4, 4, 16, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!phone) ...[buttons, const SizedBox(width: 4)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  constraints: const BoxConstraints(minHeight: height),
+                  alignment: Alignment.centerLeft,
+                  child: _Link(
+                    tooltip: 'Search on YouTube',
+                    onTap: () => _search(song),
+                    child: Text(
+                      song,
+                      style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                        color: accent,
+                        decoration: TextDecoration.underline,
+                        decorationColor: accent,
+                      ),
+                    ),
+                  ),
+                ),
+                ?_status(song),
+              ],
+            ),
+          ),
+          if (phone) buttons,
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -164,34 +206,7 @@ class _LaterPageState extends State<LaterPage> {
                         controller: widget.scroll,
                         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
                         itemCount: songs.length,
-                        itemBuilder: (_, i) => ListTile(
-                          title: Align(
-                            alignment: Alignment.centerLeft,
-                            child: _Link(
-                              tooltip: 'Search on YouTube',
-                              onTap: () => _search(songs[i]),
-                              child: Text(
-                                songs[i],
-                                style: TextStyle(
-                                  color: accent,
-                                  decoration: TextDecoration.underline,
-                                  decorationColor: accent,
-                                ),
-                              ),
-                            ),
-                          ),
-                          subtitle: _status(songs[i]),
-                          // Next to the name, as the other side can be far
-                          // away. On a phone it isn't.
-                          contentPadding: platform.isPhone
-                              ? null
-                              : const EdgeInsets.only(left: 4, right: 16),
-                          horizontalTitleGap: platform.isPhone ? null : 4,
-                          leading: platform.isPhone ? null : _buttons(songs[i]),
-                          trailing: platform.isPhone
-                              ? _buttons(songs[i])
-                              : null,
-                        ),
+                        itemBuilder: (_, i) => _row(songs[i], accent),
                       ),
                     ),
             ),
