@@ -1195,7 +1195,7 @@ void main() {
 
     await cursor(find.text('Morning'));
     await cursor(find.text('Queue'));
-    await cursor(find.byTooltip('Import from YouTube'));
+    await cursor(find.byTooltip('Import from YouTube or Spotify'));
     await cursor(find.byTooltip('Play all'));
     await cursor(find.text('Two'), SystemMouseCursors.basic); // Only selects.
 
@@ -1345,7 +1345,7 @@ void main() {
       (title: 'Artist - Two', reason: 'Blocked in your country'),
       (title: '[Private video]', reason: 'Private video'),
     ]);
-    await t.tap(find.byTooltip('Import from YouTube'));
+    await t.tap(find.byTooltip('Import from YouTube or Spotify'));
     await t.pumpAndSettle();
     expect(find.textContaining('no name for 1 video'), findsOneWidget);
     await shot(t, 'import_failed');
@@ -1368,6 +1368,46 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('offers an account for Spotify playlists only if needed', (
+    t,
+  ) async {
+    await start(t);
+    await t.tap(find.byTooltip('Import from YouTube or Spotify'));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byType(TextField).last,
+      'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x',
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Create a playlist too'), findsOneWidget);
+    expect(find.textContaining('looked up on YouTube'), findsOneWidget);
+    expect(find.text('Connect…'), findsNothing);
+    await shot(t, 'import_spotify');
+
+    app.importer
+      ..problem =
+          '"Mix" has 150 songs, but without an account Spotify only '
+          'shows 100. Connect Spotify to import them all.'
+      ..needsAccount = true;
+    await t.enterText(
+      find.byType(TextField).last,
+      'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
+    );
+    await t.pumpAndSettle();
+    await shot(t, 'import_spotify_long');
+    await t.tap(find.text('Connect…'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'nope');
+    await t.tap(find.text('Connect'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('isn\'t a client ID'), findsOneWidget);
+    await shot(t, 'connect_spotify');
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(find.text('Connect Spotify'), findsNothing);
+    await finish(t);
+  });
+
   testWidgets('adds a finished import to a playlist', (t) async {
     await start(t);
     for (final n in [1, 2]) {
@@ -1376,7 +1416,7 @@ void main() {
     }
     await t.runAsync(app.library.refresh);
     app.importer.ids = ['video000002', 'video000001', 'videofailed'];
-    await t.tap(find.byTooltip('Import from YouTube'));
+    await t.tap(find.byTooltip('Import from YouTube or Spotify'));
     await t.pumpAndSettle();
     expect(find.textContaining('Imported 2 songs'), findsOneWidget);
     await shot(t, 'import_done');
@@ -1565,7 +1605,7 @@ void main() {
     await shot(t, 'settings');
     await t.tap(find.text('Done'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Import from YouTube'));
+    await t.tap(find.byTooltip('Import from YouTube or Spotify'));
     await t.pumpAndSettle();
     final wholeList = find.text('Import the whole playlist');
     await t.enterText(

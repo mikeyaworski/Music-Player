@@ -69,6 +69,14 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
 - **The importer** takes links to videos and playlists, several at a time if you like. It needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
   `Artist - Title [video id]`, and videos whose id is already in the library
   are skipped.
+- **Spotify playlists** can be given to the importer too, by their link. They have
+  to be public, but needn't be on your profile. Each song that isn't in your
+  library yet, going by its artist and title, is looked up on YouTube Music and
+  then YouTube, and only imported if the artist, title and length fit. The rest
+  can go on the Download later list. Without an account, Spotify shows no more than
+  100 songs of a playlist; for a longer one the importer asks you to connect your own
+  account, which needs Premium and a free app that you register with Spotify.
+  Spotify's own playlists stop at 100 songs even then.
 - **Replace…** in a song's menu, on Windows, looks for another version of it and
   imports the one you choose. You can then listen to both, and either keep the
   new one, which deletes the original and takes its place in your playlists and
@@ -126,7 +134,7 @@ first time; allow it under System Settings > Privacy & Security.
 
 ## Code
 
-- `lib/core` – tags, library, playlists, queue, loudness, importer
+- `lib/core` – tags, library, playlists, queue, loudness, importer, Spotify playlists
 - `lib/engine` – playback: libmpv on Windows, Media3 on Android,
   AVAudioEngine on macOS
 - `lib/ui` – screens

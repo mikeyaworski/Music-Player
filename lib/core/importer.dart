@@ -5,20 +5,35 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'files.dart';
+import 'spotify.dart';
+import 'spotify_account.dart';
+import 'youtube_search.dart';
 
-/// What a YouTube link points to: a video, a playlist, or a video that was
-/// opened from a playlist.
-class YoutubeLink {
-  final String? video, playlist;
-  const YoutubeLink._(this.video, this.playlist);
+/// What a link points to: a YouTube video, a YouTube playlist, a video that was
+/// opened from a playlist, or a Spotify playlist.
+class ImportLink {
+  final String? video, playlist, spotify;
+  const ImportLink._(this.video, this.playlist) : spotify = null;
+  const ImportLink._spotify(String this.spotify)
+    : video = null,
+      playlist = null;
 
   /// Throws an [ImportProblem] that explains what's wrong with the link.
-  factory YoutubeLink(String input) {
+  factory ImportLink(String input) {
     final uri = Uri.tryParse(input.trim());
     final host = uri?.host.toLowerCase() ?? '';
-    if (host.endsWith('spotify.com') || input.trim().startsWith('spotify:')) {
+    if (host == 'spotify.link' || host == 'spotify.app.link') {
       throw const ImportProblem(
-        'Spotify songs can\'t be downloaded. Paste a YouTube link instead.',
+        'Open that short link in the browser, and paste the address it leads to.',
+      );
+    }
+    if (host == 'open.spotify.com' || uri?.scheme == 'spotify') {
+      final id = RegExp(r'(?:^|[/:])playlist[/:]([A-Za-z0-9]{22})/?$')
+          .firstMatch(uri!.path)
+          ?.group(1);
+      if (id != null) return ImportLink._spotify(id);
+      throw const ImportProblem(
+        'From Spotify, only links to playlists can be imported.',
       );
     }
     final path = uri?.pathSegments ?? const <String>[];
@@ -30,7 +45,7 @@ class YoutubeLink {
           ? path[1]
           : uri!.queryParameters['v'];
     } else {
-      throw const ImportProblem('That isn\'t a YouTube link.');
+      throw const ImportProblem('That isn\'t a YouTube or Spotify link.');
     }
     if (!_videoId.hasMatch(video ?? '')) video = null;
     playlist = uri!.queryParameters['list'];
@@ -44,16 +59,16 @@ class YoutubeLink {
         'That link doesn\'t lead to a YouTube video or playlist.',
       );
     }
-    return YoutubeLink._(video, playlist);
+    return ImportLink._(video, playlist);
   }
 
   /// Reads links that are separated by spaces, commas or new lines.
-  static List<YoutubeLink> all(String input) {
+  static List<ImportLink> all(String input) {
     final parts = input.split(RegExp(r'[\s,]+')).where((s) => s.isNotEmpty);
-    if (parts.length < 2) return [YoutubeLink(input)];
+    if (parts.length < 2) return [ImportLink(input)];
     return parts.map((part) {
       try {
-        return YoutubeLink(part);
+        return ImportLink(part);
       } on ImportProblem catch (e) {
         throw ImportProblem('$part: ${e.message}');
       }
@@ -219,8 +234,18 @@ class VideoTags {
   ];
 }
 
-/// Downloads a YouTube video or playlist, except what the library already has,
-/// with the yt-dlp and ffmpeg installed on this computer.
+/// One song to import. [id] is the YouTube video, which for a [track] from
+/// Spotify has to be found first, unless it is in the library at [path].
+class _Item {
+  String? id, title;
+  final String? path;
+  final SpotifyTrack? track;
+  _Item({this.id, this.track, this.path}) : title = track?.name;
+}
+
+/// Downloads YouTube videos and playlists, except what the library already has,
+/// with the yt-dlp and ffmpeg installed on this computer. The songs of Spotify
+/// playlists are looked up on YouTube.
 class YoutubeImport extends ChangeNotifier {
   bool running = false, _cancelled = false;
   String status = '';
@@ -242,12 +267,26 @@ class YoutubeImport extends ChangeNotifier {
   bool _progressLine = false;
   int added = 0, alreadyHere = 0;
 
-  /// Every video of the last import, in order, also those already here.
+  /// Whether [problem] would go away with a Spotify account.
+  bool needsAccount = false;
+
+  /// Something about the import that the user should know, though it went well.
+  String? notice;
+
+  /// Every video of the last import, in order, also those already here. A song
+  /// from Spotify that was here already is listed with its path instead.
   List<String> ids = const [];
 
   /// How many entries of the playlist are a video it already had.
   int repeats = 0;
   Process? _process;
+  YoutubeSearch? _search;
+
+  /// For Spotify playlists that not everybody can see all of.
+  SpotifyAccount? account;
+
+  /// Tests put a stand-in for Spotify's website here.
+  var fetchPage = SpotifyPlaylist.fetchPage;
 
   /// Tests put stand-ins for yt-dlp and ffmpeg here.
   var startProcess = Process.start;
@@ -271,18 +310,22 @@ class YoutubeImport extends ChangeNotifier {
   /// Imports everything that [links] lead to, one after the other. Returns true
   /// if it ran to the end. [have] holds the IDs already there. A link to a video
   /// in a playlist gets just that video, unless [wholePlaylist] is set.
-  /// [onPlaylist] gets each playlist's videos in order, once they are done.
+  /// [onPlaylist] gets each playlist's videos in order, once they are done, in
+  /// the way of [ids]. [findHere] gives the path of a song from Spotify that is
+  /// in the library, where it may have come from anywhere.
   Future<bool> run(
     String links,
     String folder,
     Set<String> have, {
     bool wholePlaylist = false,
     Future<void> Function(String name, List<String> ids)? onPlaylist,
+    String? Function(SpotifyTrack track)? findHere,
   }) async {
     if (running) return false;
     running = true;
     _cancelled = false;
-    problem = null;
+    problem = notice = null;
+    needsAccount = false;
     failures.clear();
     log.clear();
     done = total = added = alreadyHere = repeats = 0;
@@ -291,67 +334,110 @@ class YoutubeImport extends ChangeNotifier {
     status = 'Getting ready…';
     notifyListeners();
     Directory? temp;
+    final all = <_Item>{};
     try {
-      final targets = YoutubeLink.all(links);
+      final targets = ImportLink.all(links);
       temp = Directory.systemTemp.createTempSync('music-player-import');
       await _need('yt-dlp', ['--version'], temp);
       await _need('ffmpeg', ['-version'], temp);
 
       // First look up what there is to do, so that the progress covers it all.
-      final lists = <({String? name, List<String> ids})>[];
-      final titles = <String, String>{};
-      final problems = <String>[];
+      final lists = <({String? name, Set<_Item> items})>[];
+      final videos = <String, _Item>{}, tracks = <String, _Item>{};
+      _Item video(String id) => videos.putIfAbsent(id, () => _Item(id: id));
+      final problems = <String>[], notices = <String>[];
       var entryCount = 0;
       for (final target in targets) {
-        final playlist = target.playlist;
-        if (playlist == null || target.video != null && !wholePlaylist) {
-          lists.add((name: null, ids: [target.video!]));
-          entryCount++;
-          continue;
-        }
+        final playlist = target.playlist, spotify = target.spotify;
         try {
-          final (:name, :entries) = await _list(playlist, temp);
-          if (_cancelled) return false;
-          entryCount += entries.length;
-          titles.addAll({for (final e in entries) e.id: e.title});
-          lists.add((
-            name: name,
-            ids: {for (final e in entries) e.id}.toList(),
-          ));
+          if (spotify != null) {
+            final list = await SpotifyPlaylist.load(
+              spotify,
+              fetch: fetchPage,
+              ask: account?.connected ?? false ? account!.load : null,
+            );
+            if (_cancelled) return false;
+            _log('[spotify] ${list.name}: ${list.tracks.length} songs');
+            if (list.notice case final notice?) notices.add(notice);
+            entryCount += list.tracks.length;
+            lists.add((
+              name: list.name,
+              items: {
+                for (final t in list.tracks)
+                  tracks.putIfAbsent(
+                    t.uri,
+                    () => _Item(track: t, path: findHere?.call(t)),
+                  ),
+              },
+            ));
+          } else if (playlist == null ||
+              target.video != null && !wholePlaylist) {
+            lists.add((name: null, items: {video(target.video!)}));
+            entryCount++;
+          } else {
+            final (:name, :entries) = await _list(playlist, temp);
+            if (_cancelled) return false;
+            entryCount += entries.length;
+            lists.add((
+              name: name,
+              items: {for (final e in entries) video(e.id)..title = e.title},
+            ));
+          }
         } on ImportProblem catch (e) {
+          if (e is NeedsSpotifyAccount) needsAccount = true;
           if (targets.length == 1) rethrow;
-          problems.add('Playlist $playlist: ${e.message}'); // Do the others.
+          // Do the others.
+          problems.add('Playlist ${spotify ?? playlist}: ${e.message}');
         }
       }
       if (_cancelled) return false;
       if (problems.isNotEmpty) problem = problems.join('\n');
-      final all = {for (final l in lists) ...l.ids};
-      ids = all.toList();
-      final missing = {...all.where((id) => !have.contains(id))};
+      if (notices.isNotEmpty) notice = notices.join('\n');
+      for (final l in lists) {
+        all.addAll(l.items);
+      }
+      final missing = {
+        ...all.where((i) => i.path == null && !have.contains(i.id)),
+      };
       repeats = entryCount - all.length;
       alreadyHere = all.length - missing.length;
       total = missing.length;
 
-      for (final (:name, :ids) in lists) {
-        for (final id in ids) {
-          if (!missing.remove(id)) continue; // Here, or tried already.
+      final tried = <String>{};
+      for (final (:name, :items) in lists) {
+        for (final item in items) {
+          if (!missing.remove(item)) continue; // Here, or tried already.
           if (_cancelled) return false;
-          status = titles[id] ?? 'Downloading the song…';
           fraction = 0;
-          notifyListeners();
           try {
-            await _download(id, folder, temp);
-            if (!_cancelled) added++;
+            final track = item.track;
+            if (track != null) {
+              status = 'Looking for ${track.name}';
+              notifyListeners();
+              item.id = await _find(track);
+              if (_cancelled) return false;
+            }
+            final id = item.id!;
+            if (have.contains(id)) {
+              alreadyHere++; // Under a name that didn't look the same.
+            } else if (!tried.add(id)) {
+              repeats++; // Different on Spotify, but the same on YouTube.
+            } else {
+              status = item.title ?? 'Downloading the song…';
+              notifyListeners();
+              await _download(id, folder, temp);
+              if (!_cancelled) added++;
+            }
           } on ImportProblem catch (e) {
-            if (targets.length == 1 && titles.isEmpty) rethrow;
+            if (targets.length == 1 && name == null) rethrow;
             if (!_cancelled) {
-              failures.add((title: titles[id] ?? id, reason: e.message));
+              failures.add((title: item.title ?? item.id!, reason: e.message));
             }
           }
           done++;
         }
         if (_cancelled) return false;
-        if (name != null) await onPlaylist?.call(name, ids);
+        if (name != null) await onPlaylist?.call(name, _keys(items));
       }
       return !_cancelled;
     } on ImportProblem catch (e) {
@@ -371,8 +457,36 @@ class YoutubeImport extends ChangeNotifier {
       }
       running = false;
       _process = null;
+      ids = _keys(all);
       notifyListeners();
     }
+  }
+
+  static List<String> _keys(Iterable<_Item> items) =>
+      {for (final i in items) ?(i.path ?? i.id)}.toList();
+
+  /// Looks a song up on YouTube Music, which knows songs by their artist and
+  /// title, or else among all videos. Gives the ID of the video.
+  Future<String> _find(SpotifyTrack track) async {
+    final search = _search = YoutubeSearch(
+      startProcess: startProcess,
+      killProcess: killProcess,
+    );
+    search.onLog = () => _log(search.log.last);
+    try {
+      for (final music in [true, false]) {
+        final found = await search.run(track.searchText, music: music);
+        if (_cancelled) return '';
+        final best = TrackMatcher.best(track, found);
+        if (best != null) {
+          _log('Found ${track.name}: ${best.title} [${best.id}]');
+          return best.id;
+        }
+      }
+    } finally {
+      _search = null;
+    }
+    throw const ImportProblem('No match was found on YouTube.');
   }
 
   /// Reads which videos a playlist has, and its name.
@@ -510,6 +624,7 @@ class YoutubeImport extends ChangeNotifier {
     if (_cancelled || !running) return;
     _cancelled = true;
     status = 'Stopping…';
+    _search?.cancel();
     _kill();
     notifyListeners();
   }

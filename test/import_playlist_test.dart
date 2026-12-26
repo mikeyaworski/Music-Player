@@ -25,6 +25,9 @@ class _NoMeter extends LoudnessMeter {
 /// Videos that can't be downloaded.
 var _failing = const <String>{};
 
+/// What was searched for.
+final _searches = <String>[];
+
 /// Stands in for a program that has already finished. Nothing is started.
 class _Done extends Fake implements Process {
   final String out, err;
@@ -55,6 +58,16 @@ Future<Process> _fakeTool(
     return _Done('', '');
   }
   if (args.contains('--dump-single-json')) {
+    if (args.last.contains('search')) {
+      _searches.add(args.last);
+      final n = RegExp(r'Tune(?: |%20|\+)(\d)').firstMatch(args.last)![1]!;
+      // YouTube Music doesn't have number 4, and nobody has number 5.
+      final entries = [
+        if (n != '5' && (n != '4' || args.last.startsWith('ytsearch')))
+          {'id': 'video00000$n', 'title': 'Tune $n', 'channel': 'Band'},
+      ];
+      return _Done(jsonEncode({'entries': entries}), '');
+    }
     if (args.last.endsWith('PLgone')) {
       return _Done('', 'ERROR: No such playlist');
     }
@@ -203,5 +216,71 @@ void main() {
     app.importer.removeListener(stop);
     expect(app.importer.added, 5);
     expect(made(), all);
+  });
+
+  group('from Spotify', () {
+    const spotify = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+    setUp(() {
+      _searches.clear();
+      app.importer.fetchPage = (url) async => url.path.startsWith('/embed')
+          ? '<script id="__NEXT_DATA__">${jsonEncode({
+              'props': {
+                'pageProps': {
+                  'state': {
+                    'data': {
+                      'entity': {
+                        'name': 'Mix',
+                        'trackList': [
+                          for (final n in [2, 9, 4, 5, 2, 1]) {'uri': 'u$n', 'title': 'Tune $n', 'subtitle': 'Band', 'entityType': 'track'},
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            })}</script>'
+          : null;
+      // Number 9 is here already, though not from YouTube.
+      File('test/fixtures/a.m4a').copySync('${dir.path}/own.m4a');
+    });
+
+    test('finds and imports what isn\'t here yet', () async {
+      await app.library.refresh();
+      final own = app.library.songs.single;
+      expect(
+        await app.editTags(own, {'title': 'Tune 9', 'artist': 'Band'}),
+        null,
+      );
+      await import(spotify);
+      expect(app.importer.problem, null);
+      expect(
+        (app.importer.added, app.importer.alreadyHere, app.importer.repeats),
+        (3, 1, 1),
+      );
+      expect(_searches.where((s) => s.contains('9')), isEmpty);
+      // Two for number 4, and two in vain for 5.
+      expect(_searches, hasLength(6));
+      expect(app.importer.failedSongs, ['Band - Tune 5']);
+      final paths = app.playlists.named('Mix')!.entries.map((e) => e.path);
+      expect(paths.map((p) => youtubeIdOf(p) ?? p), [
+        'video000002', 'own.m4a', 'video000004', 'video000001', //
+      ]);
+      expect(app.imported, hasLength(4));
+      expect(app.importer.done, app.importer.total);
+    });
+
+    test('doesn\'t download a video that is here under another name', () async {
+      await import('https://youtu.be/video000002');
+      await import(spotify);
+      expect(
+        app.importer.failures.map((f) => f.title),
+        contains('Band - Tune 5'),
+      );
+      expect(app.importer.alreadyHere, 1);
+      expect(
+        dir.listSync().where((f) => f.path.contains('video000002')),
+        hasLength(1),
+      );
+    });
   });
 }

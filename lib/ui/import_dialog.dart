@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../core/importer.dart';
+import '../core/spotify_account.dart';
 import 'dialogs.dart';
 import 'theme.dart';
 import 'tool_log.dart';
@@ -20,9 +21,9 @@ class _ImportDialogState extends State<_ImportDialog> {
   bool _makePlaylist = true, _wholePlaylist = false;
 
   /// Empty until the field holds nothing but usable links.
-  List<YoutubeLink> get _targets {
+  List<ImportLink> get _targets {
     try {
-      return YoutubeLink.all(_link.text);
+      return ImportLink.all(_link.text);
     } on ImportProblem {
       return const [];
     }
@@ -41,8 +42,13 @@ class _ImportDialogState extends State<_ImportDialog> {
     final targets = _targets;
     final both = targets.any((t) => t.video != null && t.playlist != null);
     final playlists = targets
-        .where((t) => t.playlist != null && (t.video == null || _wholePlaylist))
+        .where(
+          (t) =>
+              t.spotify != null ||
+              t.playlist != null && (t.video == null || _wholePlaylist),
+        )
         .length;
+    final spotify = targets.any((t) => t.spotify != null);
     void start() => app.importFromYoutube(
       _link.text,
       wholePlaylist: _wholePlaylist,
@@ -52,7 +58,7 @@ class _ImportDialogState extends State<_ImportDialog> {
       listenable: Listenable.merge([job, app.library]),
       builder: (context, _) => AlertDialog(
         scrollable: true, // For small windows.
-        title: const Text('Import from YouTube'),
+        title: const Text('Import from YouTube or Spotify'),
         content: SizedBox(
           width: 600,
           child: Column(
@@ -127,18 +133,24 @@ class _ImportDialogState extends State<_ImportDialog> {
                               ? 'Create a playlist too'
                               : 'Create $playlists playlists too',
                         ),
-                        subtitle: const Text(
-                          'With the same name and order as on YouTube.',
-                        ),
+                        subtitle: const Text('With the same name and order.'),
                         value: _makePlaylist,
                         onChanged: (v) => setState(() => _makePlaylist = v),
                       ),
+                    if (spotify && app.spotify.connected || job.needsAccount)
+                      const _SpotifyConnection(),
                     const SizedBox(height: 8),
                     Text(
                       'yt-dlp downloads songs as M4A into your music folder. '
-                      'Songs you already have are skipped.',
+                      'Songs you already have are skipped.'
+                      '${spotify ? ' Songs from Spotify are looked up on YouTube.' : ''}',
                       style: text.bodyMedium!.copyWith(color: Grays.faint),
                     ),
+                    if (job.notice case final notice?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Text(notice),
+                      ),
                     if (app.imported case final songs when songs.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
@@ -264,4 +276,151 @@ class _KeepForLater extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tells whether Spotify is connected, and what that is good for.
+class _SpotifyConnection extends StatelessWidget {
+  const _SpotifyConnection();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context), account = app.spotify;
+    return ListenableBuilder(
+      listenable: account,
+      builder: (context, _) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                account.connected
+                    ? 'Connected to Spotify.'
+                    : 'With your own Spotify account, private playlists and those '
+                          'with more than 100 songs can be imported too.',
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (account.connected)
+              TextButton(
+                onPressed: () => app.tryEdit(account.disconnect),
+                child: const Text('Disconnect'),
+              )
+            else
+              FilledButton.tonal(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const _ConnectDialog(),
+                ),
+                child: const Text('Connect…'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectDialog extends StatefulWidget {
+  const _ConnectDialog();
+  @override
+  State<_ConnectDialog> createState() => _ConnectDialogState();
+}
+
+class _ConnectDialogState extends State<_ConnectDialog> {
+  late final AppModel _app = AppScope.of(context);
+  late final SpotifyAccount _account = _app.spotify;
+  late final _id = TextEditingController(text: _account.clientId);
+  String? _problem;
+
+  @override
+  void dispose() {
+    _account.cancel();
+    _id.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    setState(() => _problem = null);
+    String? problem;
+    var done = false;
+    try {
+      done = await _account.connect(_id.text, _app.openLink);
+    } on ImportProblem catch (e) {
+      problem = e.message;
+    }
+    if (!mounted) return;
+    if (done) return Navigator.pop(context);
+    setState(() => _problem = problem);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _account,
+    builder: (context, _) => AlertDialog(
+      scrollable: true,
+      title: const Text('Connect Spotify'),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _account.connecting
+              ? const [
+                  Text('Allow it on the page that opened in your browser.'),
+                  SizedBox(height: 14),
+                  LinearProgressIndicator(
+                    minHeight: 4,
+                    backgroundColor: Grays.raised,
+                  ),
+                ]
+              : [
+                  const Text(
+                    'Spotify asks everybody to register an app of their own for '
+                    'this, once. Your account needs Premium.',
+                  ),
+                  const SizedBox(height: 12),
+                  const SelectableText(
+                    '1. Create an app on Spotify\'s dashboard. The name and '
+                    'description can be anything.\n'
+                    '2. As the redirect URI, add ${SpotifyAccount.redirect}\n'
+                    '3. Choose Web API, save, and copy the client ID.',
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => _app.openLink(SpotifyAccount.dashboard),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text('Open the dashboard'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _id,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: 'Client ID',
+                      errorText: _problem,
+                      errorMaxLines: 5,
+                    ),
+                    onSubmitted: (_) => _connect(),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Music Player can then read your playlists, but not change '
+                    'anything.',
+                    style: Theme.of(context).textTheme.bodyMedium!
+                        .copyWith(color: Grays.faint),
+                  ),
+                ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () =>
+              _account.connecting ? _account.cancel() : Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        if (!_account.connecting)
+          FilledButton(onPressed: _connect, child: const Text('Connect')),
+      ],
+    ),
+  );
 }

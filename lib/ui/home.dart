@@ -1038,8 +1038,8 @@ class _HomeState extends State<Home> {
     listenable: app.importer,
     builder: (_, _) => IconButton(
       tooltip: app.importer.running
-          ? 'Importing from YouTube…'
-          : 'Import from YouTube',
+          ? 'Importing…'
+          : 'Import from YouTube or Spotify',
       iconSize: 22,
       onPressed: () => showImport(context),
       icon: app.importer.running

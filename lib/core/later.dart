@@ -79,9 +79,9 @@ class SongFinder {
     final main = artist.split(RegExp(r',|&|;|/|\s(?:feat|ft|x)\b')).first;
     return (
       song: s,
-      title: _words(_words(short).isEmpty ? title : short),
-      artist: _words(main),
-      all: _words('${s.title} ${s.artist} ${s.album}'),
+      title: words(words(short).isEmpty ? title : short),
+      artist: words(main),
+      all: words('${s.title} ${s.artist} ${s.album}'),
     );
   }
 
@@ -90,7 +90,8 @@ class SongFinder {
     'official', 'video', 'audio', 'lyric', 'lyrics', 'hd', 'hq',
   };
 
-  static Set<String> _words(String s) {
+  /// The words that tell a name from others, without accents.
+  static Set<String> words(String s) {
     final all = fold(s)
         .replaceAll(RegExp("['\u2019]"), '')
         .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
@@ -101,12 +102,12 @@ class SongFinder {
   }
 
   Song? find(String typed) {
-    final words = _words(typed);
-    if (words.isEmpty) return null;
+    final wanted = words(typed);
+    if (wanted.isEmpty) return null;
     for (final s in _songs) {
-      if (s.title.isEmpty || !words.containsAll(s.title)) continue;
-      if (s.all.containsAll(words) ||
-          s.artist.isNotEmpty && words.containsAll(s.artist)) {
+      if (s.title.isEmpty || !wanted.containsAll(s.title)) continue;
+      if (s.all.containsAll(wanted) ||
+          s.artist.isNotEmpty && wanted.containsAll(s.artist)) {
         return s.song;
       }
     }

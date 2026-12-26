@@ -15,6 +15,8 @@ import 'core/loudness.dart';
 import 'core/playlists.dart';
 import 'core/shortcuts.dart';
 import 'core/song.dart';
+import 'core/spotify.dart';
+import 'core/spotify_account.dart';
 import 'core/tags.dart';
 import 'core/updater.dart';
 import 'core/youtube_search.dart';
@@ -38,6 +40,7 @@ class AppModel {
   final PlayerController player;
   final Loudness loudness;
   final importer = YoutubeImport();
+  final SpotifyAccount spotify;
   final later = LaterList();
   final shortcuts = KeyShortcuts();
 
@@ -66,7 +69,9 @@ class AppModel {
     this.player,
     this.loudness,
     String dataDir,
-  ) : _settings = File(joinPath(dataDir, 'settings.json')) {
+  ) : spotify = SpotifyAccount(dataDir),
+      _settings = File(joinPath(dataDir, 'settings.json')) {
+    importer.account = spotify;
     player.onMessage = say;
     playlists.onSaveFailed = _saveFailed;
     player.addListener(_updateMediaKeys);
@@ -283,10 +288,11 @@ class AppModel {
     return null;
   }
 
+  /// Songs by the ID of their video, or by their path.
   List<Song> _withIds(List<String> ids) {
     if (ids.isEmpty) return const [];
     final byId = {for (final s in library.songs) ?youtubeIdOf(s.path): s};
-    return [for (final id in ids) ?byId[id]];
+    return [for (final id in ids) ?(byId[id] ?? library.find(id))];
   }
 
   /// The songs of the last import that are in the library now.
@@ -303,11 +309,13 @@ class AppModel {
     if (root == null || importer.running) return;
     Set<String> have() => {for (final s in library.songs) ?youtubeIdOf(s.path)};
     await library.refresh(); // Files may have been added since the last look.
+    final matcher = TrackMatcher(library.songs);
     final finished = await importer.run(
       links,
       root,
       have(),
       wholePlaylist: wholePlaylist,
+      findHere: (track) => matcher.find(track)?.path,
       onPlaylist: (name, ids) async {
         if (!makePlaylist || name.isEmpty || library.root != root) return;
         await _findNewSongs();
@@ -320,7 +328,8 @@ class AppModel {
     say(
       'Import finished: ${importer.added} downloaded, '
       '${importer.alreadyHere} already here'
-      '${importer.failures.isEmpty ? '' : ', ${importer.failures.length} failed'}',
+      '${importer.failures.isEmpty ? '' : ', ${importer.failures.length} failed'}'
+      '${importer.notice == null ? '' : '. ${importer.notice}'}',
     );
   }
 

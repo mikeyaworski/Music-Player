@@ -18,7 +18,7 @@ void main() {
       // An automatic mix, which nobody asked for.
       ('https://www.youtube.com/watch?v=$v&list=RD$v&start_radio=1', v, null),
     ]) {
-      final got = YoutubeLink(link);
+      final got = ImportLink(link);
       expect((got.video, got.playlist), (video, playlist), reason: link);
     }
     for (final bad in [
@@ -28,11 +28,7 @@ void main() {
       'https://www.youtube.com/watch?v=--exec=calc',
       'https://open.spotify.com/playlist/37i9dQ',
     ]) {
-      expect(
-        () => YoutubeLink(bad),
-        throwsA(isA<ImportProblem>()),
-        reason: bad,
-      );
+      expect(() => ImportLink(bad), throwsA(isA<ImportProblem>()), reason: bad);
     }
   });
 
