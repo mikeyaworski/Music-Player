@@ -1452,6 +1452,8 @@ class _SideItem extends StatelessWidget {
                                 if (detail != null)
                                   Text(
                                     detail!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: text.bodyMedium!.copyWith(
                                       color: Grays.faint,
                                     ),
