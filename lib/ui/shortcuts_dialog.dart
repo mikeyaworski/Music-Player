@@ -176,6 +176,7 @@ class _ShortcutsDialogState extends State<_ShortcutsDialog> {
             ),
           ),
         ),
+        const SizedBox(width: 4),
         Visibility(
           visible: chord != null,
           maintainSize: true,

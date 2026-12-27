@@ -66,43 +66,49 @@ class _ImportDialogState extends State<_ImportDialog> {
 
   /// Lets the user choose a file, and which of the playlists in it to import.
   List<Widget> _fileRows() => [
-    Row(
-      children: [
-        Expanded(
-          child: Text(
-            _files.isEmpty
-                ? 'Or a CSV file from Exportify or TuneMyMusic, which can be of '
-                      'any length.'
-                : '${_wanted.length} of ${_files.length} '
-                      '${_files.length == 1 ? 'playlist' : 'playlists'} from '
-                      'files, with '
-                      '${count(_wanted.fold(0, (n, l) => n + l.tracks.length))}',
+    Padding(
+      padding: rowPadding,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _files.isEmpty
+                  ? 'Or a CSV file from Exportify or TuneMyMusic, which can be of '
+                        'any length.'
+                  : '${_wanted.length} of ${_files.length} '
+                        '${_files.length == 1 ? 'playlist' : 'playlists'} from '
+                        'files, with '
+                        '${count(_wanted.fold(0, (n, l) => n + l.tracks.length))}',
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        if (_files.isNotEmpty)
-          TextButton(
-            onPressed: () => setState(() {
-              _files.clear();
-              _unwanted.clear();
-            }),
-            child: const Text('Clear'),
+          const SizedBox(width: 12),
+          if (_files.isNotEmpty) ...[
+            TextButton(
+              onPressed: () => setState(() {
+                _files.clear();
+                _unwanted.clear();
+              }),
+              child: const Text('Clear'),
+            ),
+            const SizedBox(width: 8),
+          ],
+          FilledButton.tonal(
+            onPressed: _choose,
+            child: Text(_files.isEmpty ? 'Choose file…' : 'Add file…'),
           ),
-        FilledButton.tonal(
-          onPressed: _choose,
-          child: Text(_files.isEmpty ? 'Choose file…' : 'Add file…'),
-        ),
-      ],
+        ],
+      ),
     ),
     if (_fileProblem case final problem?)
       Padding(
-        padding: const EdgeInsets.only(top: 8),
+        padding: rowPadding.copyWith(top: 8),
         child: Text(
           problem,
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       ),
-    if (_files.isNotEmpty)
+    if (_files.isNotEmpty) ...[
+      const SizedBox(height: 8),
       ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 200),
         child: SingleChildScrollView(
@@ -110,7 +116,9 @@ class _ImportDialogState extends State<_ImportDialog> {
             children: [
               for (final l in _files)
                 CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
+                  // The box has room around it already. On the other side the
+                  // scrollbar needs some.
+                  contentPadding: const EdgeInsets.only(left: 4, right: 16),
                   dense: true,
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(
@@ -126,6 +134,7 @@ class _ImportDialogState extends State<_ImportDialog> {
           ),
         ),
       ),
+    ],
   ];
 
   /// Empty until the field holds nothing but usable links.
@@ -170,63 +179,77 @@ class _ImportDialogState extends State<_ImportDialog> {
       builder: (context, _) => AlertDialog(
         scrollable: true, // For small windows.
         title: const Text('Import from YouTube or Spotify'),
+        contentPadding: rowsDialogPadding,
         content: SizedBox(
-          width: 600,
+          width: 624,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: job.running
                 ? [
-                    Text(
-                      job.status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    Padding(
+                      padding: rowPadding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            job.status,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 14),
+                          LinearProgressIndicator(
+                            value: job.total == 0 ? null : job.progress,
+                            minHeight: 4,
+                            borderRadius: BorderRadius.circular(2),
+                            backgroundColor: Grays.raised,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            job.total == 0
+                                ? ' '
+                                : '${job.done} of ${job.total} done'
+                                      '${job.alreadyHere > 0 ? ', ${job.alreadyHere} already in your library' : ''}'
+                                      '${job.repeats > 0 ? ', ${job.repeats} listed more than once' : ''}',
+                            style: text.bodyMedium!.copyWith(
+                              color: Grays.faint,
+                            ),
+                          ),
+                          ToolLog(job.log),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 14),
-                    LinearProgressIndicator(
-                      value: job.total == 0 ? null : job.progress,
-                      minHeight: 4,
-                      borderRadius: BorderRadius.circular(2),
-                      backgroundColor: Grays.raised,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      job.total == 0
-                          ? ' '
-                          : '${job.done} of ${job.total} done'
-                                '${job.alreadyHere > 0 ? ', ${job.alreadyHere} already in your library' : ''}'
-                                '${job.repeats > 0 ? ', ${job.repeats} listed more than once' : ''}',
-                      style: text.bodyMedium!.copyWith(color: Grays.faint),
-                    ),
-                    ToolLog(job.log),
                   ]
                 : [
-                    TextField(
-                      controller: _link,
-                      autofocus: true,
-                      minLines: 1,
-                      maxLines: 6,
-                      // Enter starts the import; pasted lines stay lines.
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        labelText: 'Video or playlist links',
-                        hintText: 'https://www.youtube.com/…',
-                        helperText: targets.length > 1
-                            ? '${targets.length} links'
-                            : 'For several, put a space or a new line between them.',
-                        errorText: job.problem,
-                        errorMaxLines: 8,
+                    Padding(
+                      padding: rowPadding,
+                      child: TextField(
+                        controller: _link,
+                        autofocus: true,
+                        minLines: 1,
+                        maxLines: 6,
+                        // Enter starts the import; pasted lines stay lines.
+                        keyboardType: TextInputType.text,
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          labelText: 'Video or playlist links',
+                          hintText: 'https://www.youtube.com/…',
+                          helperText: targets.length > 1
+                              ? '${targets.length} links'
+                              : 'For several, put a space or a new line between them.',
+                          errorText: job.problem,
+                          errorMaxLines: 8,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) => start(),
                       ),
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: (_) => start(),
                     ),
                     const SizedBox(height: 16),
                     ..._fileRows(),
                     const SizedBox(height: 8),
                     if (both)
                       SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
+                        contentPadding: rowPadding,
                         title: Text(
                           targets.length == 1
                               ? 'Import the whole playlist'
@@ -240,7 +263,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                       ),
                     if (playlists > 0)
                       SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
+                        contentPadding: rowPadding,
                         title: Text(
                           playlists == 1
                               ? 'Create a playlist too'
@@ -250,67 +273,81 @@ class _ImportDialogState extends State<_ImportDialog> {
                         value: _makePlaylist,
                         onChanged: (v) => setState(() => _makePlaylist = v),
                       ),
-                    if (spotify && app.spotify.connected || job.needsAccount)
-                      const _SpotifyConnection(),
-                    const SizedBox(height: 8),
-                    Text(
-                      'yt-dlp downloads songs as M4A into your music folder. '
-                      'Songs you already have are skipped.'
-                      '${spotify ? ' Songs from Spotify and files are looked up on YouTube.' : ''}',
-                      style: text.bodyMedium!.copyWith(color: Grays.faint),
-                    ),
-                    if (job.notice case final notice?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: Text(notice),
-                      ),
-                    if (app.imported case final songs when songs.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Imported ${count(songs.length)}, counting '
-                                'the ones you already had.',
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            FilledButton.tonal(
-                              onPressed: () => addToPlaylist(context, songs),
-                              child: const Text('Add to playlist…'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (job.failures.isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        '${count(job.failures.length)} couldn\'t be downloaded',
-                        style: text.titleSmall,
-                      ),
-                      const SizedBox(height: 6),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 160),
-                        child: SingleChildScrollView(
-                          child: SelectableText(
-                            [
-                              for (final f in job.failures)
-                                '${f.title}: ${f.reason}',
-                            ].join('\n'),
+                    Padding(
+                      padding: rowPadding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (spotify && app.spotify.connected ||
+                              job.needsAccount)
+                            const _SpotifyConnection(),
+                          const SizedBox(height: 8),
+                          Text(
+                            'yt-dlp downloads songs as M4A into your music folder. '
+                            'Songs you already have are skipped.'
+                            '${spotify ? ' Songs from Spotify and files are looked up on YouTube.' : ''}',
                             style: text.bodyMedium!.copyWith(
                               color: Grays.faint,
                             ),
                           ),
-                        ),
+                          if (job.notice case final notice?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: Text(notice),
+                            ),
+                          if (app.imported case final songs
+                              when songs.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Imported ${count(songs.length)}, counting '
+                                      'the ones you already had.',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  FilledButton.tonal(
+                                    onPressed: () =>
+                                        addToPlaylist(context, songs),
+                                    child: const Text('Add to playlist…'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (job.failures.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            Text(
+                              '${count(job.failures.length)} couldn\'t be downloaded',
+                              style: text.titleSmall,
+                            ),
+                            const SizedBox(height: 6),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 160),
+                              child: SingleChildScrollView(
+                                child: SelectableText(
+                                  [
+                                    for (final f in job.failures)
+                                      '${f.title}: ${f.reason}',
+                                  ].join('\n'),
+                                  style: text.bodyMedium!.copyWith(
+                                    color: Grays.faint,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (job.log.isNotEmpty) ToolLog(job.log),
+                          if (job.failures.isNotEmpty)
+                            _KeepForLater(
+                              job.failedSongs,
+                              nameless:
+                                  job.failures.length - job.failedSongs.length,
+                            ),
+                        ],
                       ),
-                    ],
-                    if (job.log.isNotEmpty) ToolLog(job.log),
-                    if (job.failures.isNotEmpty)
-                      _KeepForLater(
-                        job.failedSongs,
-                        nameless: job.failures.length - job.failedSongs.length,
-                      ),
+                    ),
                   ],
           ),
         ),

@@ -175,6 +175,17 @@ void main() {
             name,
   };
 
+  /// Checks that [what] doesn't touch the sides of the row it is in, which can
+  /// be seen while the mouse is over it.
+  void expectRoom(WidgetTester t, Finder what, Type row) {
+    final inside = t.getRect(what);
+    final around = t.getRect(
+      find.ancestor(of: what, matching: find.byType(row)).first,
+    );
+    expect(inside.left - around.left, greaterThanOrEqualTo(4));
+    expect(around.right - inside.right, greaterThanOrEqualTo(4));
+  }
+
   testWidgets('plays a song and shows it', (t) async {
     await start(t);
     await play(t, 'Two');
@@ -1302,6 +1313,13 @@ void main() {
     await cursor(find.byTooltip('Import from YouTube or Spotify'));
     await cursor(find.byTooltip('Play all'));
     await cursor(find.text('Two'), SystemMouseCursors.basic); // Only selects.
+    expectRoom(t, find.text('Artist'), InkWell);
+    expectRoom(t, find.byIcon(Icons.schedule_rounded), InkWell);
+    // Still right above what is in the column.
+    expect(
+      t.getTopLeft(find.text('Title')).dx,
+      t.getTopLeft(find.text('Two')).dx,
+    );
 
     await t.tap(find.text('Two'), buttons: kSecondaryButton);
     await t.pumpAndSettle();
@@ -1324,6 +1342,8 @@ void main() {
     await shot(t, 'hover_menu');
     await t.tap(find.text('Settings…'));
     await t.pumpAndSettle();
+    expectRoom(t, find.text('Normalize volume'), ListTile);
+    expectRoom(t, find.byType(Switch).first, ListTile);
     await cursor(find.byTooltip('Green'));
     await cursor(find.text('Normalize volume'));
     await cursor(find.byType(Switch));
@@ -1496,6 +1516,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Create 2 playlists too'), findsOneWidget);
+    expectRoom(t, find.text('Summer'), ListTile);
+    expectRoom(t, find.text('2 songs'), ListTile);
+    expectRoom(t, find.byType(Switch), ListTile);
     await t.tap(find.text('Winter'));
     await t.pumpAndSettle();
     expect(

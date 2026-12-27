@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_model.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
+import 'theme.dart';
 
 class QueuePage extends StatelessWidget {
   final ScrollController scroll;
@@ -74,7 +75,7 @@ class QueuePage extends StatelessWidget {
   Widget _header(BuildContext context, String text, {Widget? action}) =>
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+          padding: _margin + rowPadding.copyWith(top: 16, right: 8, bottom: 4),
           child: Row(
             children: [
               Expanded(
@@ -89,6 +90,10 @@ class QueuePage extends StatelessWidget {
         ),
       );
 }
+
+/// As far from the sides as the rows of the other lists.
+EdgeInsets get _margin =>
+    EdgeInsets.symmetric(horizontal: platform.isPhone ? 8 : 12);
 
 class _Tile extends StatelessWidget {
   final String path;
@@ -107,51 +112,54 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final song = AppScope.of(context).library.find(path);
-    return Material(
-      type: MaterialType.transparency,
-      child: ListTile(
-        dense: true,
-        selected: current,
-        enabled: song != null,
-        title: Text(
-          song?.title ?? baseTitle(path),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          song?.subtitle ?? 'Not on this device',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        // With a mouse, only the button plays, like in the song lists.
-        onTap: platform.isPhone ? onPlay : null,
-        leading: platform.isPhone || onPlay == null
-            ? null
-            : IconButton(
-                tooltip: 'Play ${song?.title ?? baseTitle(path)}',
-                onPressed: song == null ? null : onPlay,
-                icon: const Icon(Icons.play_arrow_rounded, size: 22),
-              ),
-        contentPadding: const EdgeInsets.only(left: 16, right: 8),
-        trailing: onRemove == null
-            ? null
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Remove',
-                    onPressed: onRemove,
-                    icon: const Icon(Icons.close, size: 20),
-                  ),
-                  ReorderableDragStartListener(
-                    index: index,
-                    child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(Icons.drag_handle, size: 20),
+    return Padding(
+      padding: _margin,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          dense: true,
+          selected: current,
+          enabled: song != null,
+          title: Text(
+            song?.title ?? baseTitle(path),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            song?.subtitle ?? 'Not on this device',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          // With a mouse, only the button plays, like in the song lists.
+          onTap: platform.isPhone ? onPlay : null,
+          leading: platform.isPhone || onPlay == null
+              ? null
+              : IconButton(
+                  tooltip: 'Play ${song?.title ?? baseTitle(path)}',
+                  onPressed: song == null ? null : onPlay,
+                  icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                ),
+          contentPadding: rowPadding.copyWith(right: 8),
+          trailing: onRemove == null
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Remove',
+                      onPressed: onRemove,
+                      icon: const Icon(Icons.close, size: 20),
                     ),
-                  ),
-                ],
-              ),
+                    ReorderableDragStartListener(
+                      index: index,
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(Icons.drag_handle, size: 20),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

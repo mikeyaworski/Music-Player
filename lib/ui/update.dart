@@ -152,6 +152,8 @@ class _Link extends StatelessWidget {
     return Semantics(
       link: true,
       child: InkWell(
+        // A box right around the text would touch it. The line below is enough.
+        hoverColor: Colors.transparent,
         onTap: () => AppScope.of(context).openLink(link),
         child: Text(
           '$link',
@@ -208,6 +210,7 @@ class _UpdateStatusState extends State<UpdateStatus> {
               ],
             ),
           ),
+          const SizedBox(width: 12),
           TextButton(
             onPressed: u.checking
                 ? null

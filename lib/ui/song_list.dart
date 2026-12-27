@@ -454,7 +454,7 @@ class _SongListState extends State<SongList> {
 
   Widget _list(BuildContext context, AppModel app) => Column(
     children: [
-      if (_picking) _selectionBar(context),
+      if (_picking) ...[_selectionBar(context), const SizedBox(height: 4)],
       if (widget.rows.isEmpty)
         Expanded(child: Center(child: widget.empty))
       else
@@ -663,6 +663,10 @@ class _SongListState extends State<SongList> {
   }
 }
 
+/// Beside the text in a column, so that a title has some around it when it
+/// lights up.
+const _cellPadding = EdgeInsets.symmetric(horizontal: 6);
+
 // Shared by the rows and the titles above them, so that they line up.
 Widget _columns({
   required Widget number,
@@ -676,25 +680,26 @@ Widget _columns({
 }) => Row(
   children: [
     SizedBox(width: 40, child: Center(child: number)),
-    const SizedBox(width: 8),
+    const SizedBox(width: 2),
     Expanded(flex: 5, child: title),
-    const SizedBox(width: 16),
+    const SizedBox(width: 4),
     Expanded(flex: 3, child: artist),
-    const SizedBox(width: 16),
+    const SizedBox(width: 4),
     Expanded(flex: 3, child: album),
     if (added != null) ...[
-      const SizedBox(width: 16),
-      SizedBox(width: 132, child: added),
+      const SizedBox(width: 4),
+      SizedBox(width: 138, child: added),
     ],
     SizedBox(width: 44, child: Center(child: like)),
     SizedBox(
-      width: 52,
+      width: 58,
       child: Align(alignment: Alignment.centerRight, child: time),
     ),
     SizedBox(
       width: 76,
       child: Align(alignment: Alignment.centerRight, child: actions),
     ),
+    const SizedBox(width: 4),
   ],
 );
 
@@ -730,7 +735,7 @@ class _ColumnTitles extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
             onTap: () => onSort(nextSort(sort, column)),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: _cellPadding.copyWith(top: 4, bottom: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -750,7 +755,8 @@ class _ColumnTitles extends StatelessWidget {
                         style: style.copyWith(color: color),
                       ),
                     ),
-                  if (on)
+                  if (on) ...[
+                    const SizedBox(width: 4),
                     Icon(
                       sort!.down
                           ? Icons.arrow_downward_rounded
@@ -759,6 +765,7 @@ class _ColumnTitles extends StatelessWidget {
                       color: color,
                       semanticLabel: sort!.down ? 'descending' : 'ascending',
                     ),
+                  ],
                 ],
               ),
             ),
@@ -833,6 +840,8 @@ class _RowState extends State<_Row> {
     const missing = 'Not on this device';
     Widget cell(String s) =>
         Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: faint);
+    Widget inColumn(Widget child) =>
+        Padding(padding: _cellPadding, child: child);
     Widget links({bool artist = true, bool album = true}) => song == null
         ? cell(artist ? missing : '')
         : SongLinks(
@@ -955,18 +964,20 @@ class _RowState extends State<_Row> {
           child: w.wide
               ? _columns(
                   number: w.mouse ? playButton : tick ?? cell('${w.number}'),
-                  title: title,
-                  artist: links(album: false),
-                  album: links(artist: false),
-                  added: w.dates ? cell(_dayAndTime(w.row.added)) : null,
+                  title: inColumn(title),
+                  artist: inColumn(links(album: false)),
+                  album: inColumn(links(artist: false)),
+                  added: w.dates
+                      ? inColumn(cell(_dayAndTime(w.row.added)))
+                      : null,
                   like: song == null
                       ? const SizedBox.shrink()
                       : LikeButton(song, size: 18, compact: true),
-                  time: time,
+                  time: inColumn(time),
                   actions: actions,
                 )
               : Padding(
-                  padding: const EdgeInsets.only(left: 8),
+                  padding: const EdgeInsets.only(left: 8, right: 4),
                   child: Row(
                     children: [
                       if (w.mouse) ...[

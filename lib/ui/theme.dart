@@ -26,6 +26,26 @@ abstract final class Grays {
 
 const panelRadius = BorderRadius.all(Radius.circular(10));
 
+/// Between the text in a row and the sides of the row, which can be seen while
+/// the mouse is over it.
+const rowPadding = EdgeInsets.symmetric(horizontal: 12);
+
+/// Around the content of a dialog that has such rows. With [rowPadding] their
+/// text is right below the title, and so is anything else that has it.
+const rowsDialogPadding = EdgeInsets.fromLTRB(12, 16, 12, 24);
+
+/// Rounds a row, and keeps what lights up apart from the rows next to it.
+class _RowShape extends RoundedRectangleBorder {
+  const _RowShape({super.borderRadius});
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      super.getOuterPath(
+        EdgeInsets.symmetric(vertical: 1).deflateRect(rect),
+        textDirection: textDirection,
+      );
+}
+
 /// The hand over anything clickable, which Flutter only shows on the web.
 const _hand = WidgetStateMouseCursor.clickable;
 
@@ -188,7 +208,10 @@ ThemeData buildTheme(Accent accent) {
       ),
       radius: const Radius.circular(4),
     ),
-    listTileTheme: ListTileThemeData(shape: rounded, mouseCursor: _hand),
+    listTileTheme: const ListTileThemeData(
+      shape: _RowShape(borderRadius: BorderRadius.all(Radius.circular(8))),
+      mouseCursor: _hand,
+    ),
   );
 }
 

@@ -14,37 +14,44 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
       builder: (context, setState) => AlertDialog(
         scrollable: true, // For small windows.
         title: const Text('Settings'),
+        contentPadding: rowsDialogPadding,
         content: SizedBox(
-          width: 380,
+          width: 404,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Accent color',
-                style: Theme.of(context).textTheme.titleSmall,
+              Padding(
+                padding: rowPadding,
+                child: Text(
+                  'Accent color',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                children: [
-                  for (final a in Accent.values)
-                    IconButton(
-                      tooltip: a.label,
-                      isSelected: a == app.accent.value,
-                      style: ButtonStyle(
-                        backgroundColor: WidgetStatePropertyAll(a.color),
-                        foregroundColor: WidgetStatePropertyAll(a.onColor),
+              Padding(
+                padding: rowPadding,
+                child: Wrap(
+                  spacing: 12,
+                  children: [
+                    for (final a in Accent.values)
+                      IconButton(
+                        tooltip: a.label,
+                        isSelected: a == app.accent.value,
+                        style: ButtonStyle(
+                          backgroundColor: WidgetStatePropertyAll(a.color),
+                          foregroundColor: WidgetStatePropertyAll(a.onColor),
+                        ),
+                        icon: const SizedBox.square(dimension: 24),
+                        selectedIcon: const Icon(Icons.check_rounded),
+                        onPressed: () => setState(() => app.setAccent(a)),
                       ),
-                      icon: const SizedBox.square(dimension: 24),
-                      selectedIcon: const Icon(Icons.check_rounded),
-                      onPressed: () => setState(() => app.setAccent(a)),
-                    ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 20),
               SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+                contentPadding: rowPadding,
                 title: const Text('Normalize volume'),
                 subtitle: const Text(
                   'Plays quiet and loud songs at the same level. '
@@ -54,7 +61,7 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                 onChanged: (on) => setState(() => app.setNormalize(on)),
               ),
               SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+                contentPadding: rowPadding,
                 title: const Text('Skip silence'),
                 subtitle: const Text(
                   'Leaves out silence at the start and end of songs. '
@@ -65,7 +72,7 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
               ),
               if (platform.isDesktopWindows)
                 SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: rowPadding,
                   title: const Text('Always use media keys'),
                   subtitle: const Text(
                     'Play, next and previous keys control Music Player, even '
@@ -76,14 +83,14 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                 ),
               if (!platform.isPhone)
                 ListTile(
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: rowPadding,
                   title: const Text('Keyboard shortcuts'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => showShortcuts(context),
                 ),
               if (app.updater case final updater?) ...[
                 SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: rowPadding,
                   title: const Text('Check for updates'),
                   subtitle: const Text(
                     'Looks for new versions on GitHub and tells you. Nothing '
@@ -92,7 +99,7 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                   value: app.checkUpdates,
                   onChanged: (on) => setState(() => app.setCheckUpdates(on)),
                 ),
-                UpdateStatus(updater),
+                Padding(padding: rowPadding, child: UpdateStatus(updater)),
               ],
             ],
           ),

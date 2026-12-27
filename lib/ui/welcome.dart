@@ -200,6 +200,7 @@ class _FolderBrowserState extends State<FolderBrowser> {
               ),
             )
           : ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               itemCount: _children.length,
               itemBuilder: (_, i) => ListTile(
                 leading: const Icon(Icons.folder_outlined),

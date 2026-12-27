@@ -159,7 +159,7 @@ class _SearchDialogState extends State<_SearchDialog> {
       if (r.album.isNotEmpty) r.album,
     ].join(' · ');
     return ListTile(
-      contentPadding: const EdgeInsets.only(left: 12, right: 8),
+      contentPadding: rowPadding,
       title: Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: about.isEmpty
           ? null
