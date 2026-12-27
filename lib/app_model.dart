@@ -20,6 +20,7 @@ import 'core/spotify_account.dart';
 import 'core/tags.dart';
 import 'core/updater.dart';
 import 'core/youtube_search.dart';
+import 'mac_tools.dart';
 import 'platform.dart' as platform;
 import 'player.dart';
 import 'ui/theme.dart';
@@ -72,6 +73,12 @@ class AppModel {
   ) : spotify = SpotifyAccount(dataDir),
       _settings = File(joinPath(dataDir, 'settings.json')) {
     importer.account = spotify;
+    if (Platform.isMacOS) {
+      final tools = MacTools();
+      importer
+        ..startProcess = tools.start
+        ..killProcess = tools.stop;
+    }
     player.onMessage = say;
     playlists.onSaveFailed = _saveFailed;
     player.addListener(_updateMediaKeys);

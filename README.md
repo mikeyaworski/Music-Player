@@ -49,7 +49,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   data folder on each device. They are not synced and can be rebuilt with
   Refresh.
 - **Download later** is a list of songs to look for some other time. Each one
-  opens a YouTube search in the browser. On Windows, the button next to it
+  opens a YouTube search in the browser. On Windows and macOS, the button next to it
   searches YouTube or YouTube Music in the app instead, and imports the result
   you choose. You can change the text there and search again. The list is kept in
   `Config/download-later.txt` in the music folder, so it syncs too.
@@ -72,7 +72,9 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   it once you confirm, and shows the links to the release and the file. Looking for updates is the only thing the app does online
   by itself, and can be turned off in Settings. On macOS the app has to be in the
   Applications folder for this, or another one that you can change.
-- **The importer** takes links to videos and playlists, several at a time if you like. It needs `yt-dlp` and `ffmpeg` on the PATH. Files are named
+- **The importer** takes links to videos and playlists, several at a time if you like. It is there on
+  Windows and macOS, and needs `yt-dlp` and `ffmpeg`: on Windows on the PATH, on a Mac
+  for example from Homebrew, with `brew install yt-dlp ffmpeg`. Files are named
   `Artist - Title [video id]`, and videos whose id is already in the library
   are skipped.
 - **Spotify playlists** can be given to the importer too, by their link. They have
@@ -88,7 +90,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   those that [Exportify](https://exportify.app) and
   [TuneMyMusic](https://www.tunemymusic.com) make, also with several playlists in
   one file or as a ZIP, and others with columns for the title and artist.
-- **Replace…** in a song's menu, on Windows, looks for another version of it and
+- **Replace…** in a song's menu, on Windows and macOS, looks for another version of it and
   imports the one you choose. You can then listen to both, and either keep the
   new one, which deletes the original and takes its place in your playlists and
   the queue, or discard it, which deletes the new one again.
@@ -152,6 +154,7 @@ first time; allow it under System Settings > Privacy & Security.
 - `windows/runner/media_controls.cpp` – media keys, folder dialogs
 - `macos/Runner` – Mac playback, media keys, folder access
 - `macos/Installer` – helper that replaces the sandboxed Mac app when updating
+- `macos/Tools` – helper that runs yt-dlp and ffmpeg outside of the Mac app's sandbox
 - `android/app/src/main/kotlin` – Android playback service and file access
 - `tool/make_icons.py` – draws the app icons
 

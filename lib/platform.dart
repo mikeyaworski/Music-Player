@@ -59,6 +59,9 @@ bool isPhone = Platform.isAndroid; // Tests change this.
 
 bool isDesktopWindows = Platform.isWindows; // Tests change this.
 
+/// Whether yt-dlp and ffmpeg can run here, to search for and download songs.
+bool canImport = Platform.isWindows || Platform.isMacOS; // Tests change this.
+
 /// Both return false if the file or folder is no longer there.
 Future<bool> showInFolder(String file) async =>
     await _system.invokeMethod<bool>('showInFolder', _native(file)) ?? false;
@@ -164,7 +167,7 @@ Future<Uint8List?> openZip() async {
   return path == null ? null : File(path).readAsBytes();
 }
 
-/// Asks for a CSV, or a ZIP of those, on Windows. Null if the user cancelled.
+/// Asks for a CSV, or a ZIP of those. Null if the user cancelled.
 Future<File?> pickSongList() async {
   final path = await _system.invokeMethod<String>('pickSongList');
   return path == null ? null : File(path);

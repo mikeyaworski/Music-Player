@@ -89,7 +89,7 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          { flutter build macos --debug && xcodebuild test \
+          { brew install yt-dlp ffmpeg && flutter build macos --debug && xcodebuild test \
               -workspace macos/Runner.xcworkspace -scheme Runner \
               -destination "platform=macOS,arch=$(uname -m)" \
               -derivedDataPath "$RUNNER_TEMP/dd"; } 2>&1 | tee -a log-macos.txt

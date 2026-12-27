@@ -994,7 +994,7 @@ class _HomeState extends State<Home> {
               ],
               if (app.updater case final updater?)
                 UpdateButton(updater, narrow: narrow),
-              if (platform.isDesktopWindows) _importButton(context, app),
+              if (platform.canImport) _importButton(context, app),
               _libraryMenu(context, app),
             ],
           ),

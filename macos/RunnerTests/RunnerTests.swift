@@ -88,6 +88,76 @@ final class RunnerTests: XCTestCase {
     XCTAssertLessThanOrEqual(furthest, 1050)
   }
 
+  /// Runs a tool in [folder] and gives its exit code and output, or nil if there
+  /// is no such tool. Stops it after [stopAfter] seconds.
+  private func run(
+    _ tool: String, _ arguments: [String], in folder: URL, stopAfter: Double? = nil
+  ) -> (code: Int32, output: String)? {
+    var result: (code: Int32, output: String)?
+    var output = Data()
+    let done = expectation(description: "finished")
+    let run = ToolRun(
+      directory: folder.path, onOutput: { data, _ in output.append(data) },
+      onFinished: {
+        result = ($0, String(decoding: output, as: UTF8.self))
+        done.fulfill()
+      })
+    run.start(tool, arguments) { found in
+      if !found { return done.fulfill() }
+      if let stopAfter {
+        DispatchQueue.main.asyncAfter(deadline: .now() + stopAfter) { run.stop() }
+      }
+    }
+    wait(for: [done], timeout: 60)
+    return result
+  }
+
+  private func temporaryFolder() throws -> URL {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+    return folder
+  }
+
+  func testRunsToolsOutsideOfTheSandbox() throws {
+    let folder = try temporaryFolder()
+    let version = try XCTUnwrap(run("yt-dlp", ["--version"], in: folder))
+    XCTAssertEqual(version.code, 0, version.output)
+    XCTAssertTrue(version.output.hasPrefix("20"), version.output)
+
+    // The way the importer does it, with a name that looks like an option.
+    let song = folder.appendingPathComponent("-song.m4a")
+    let tagged = folder.appendingPathComponent("tagged.m4a")
+    try FileManager.default.copyItem(atPath: fixture("a.m4a"), toPath: song.path)
+    let r = try XCTUnwrap(
+      run(
+        "ffmpeg",
+        [
+          "-nostdin", "-v", "error", "-y", "-i", song.path, "-map", "0:a:0", "-c", "copy",
+          "-metadata", "title=Café", tagged.path,
+        ], in: folder))
+    XCTAssertEqual(r.code, 0, r.output)
+    XCTAssertNotNil(LoudnessMeter.measure(tagged.path))
+
+    let failed = try XCTUnwrap(run("ffmpeg", ["-i", "missing.m4a"], in: folder))
+    XCTAssertNotEqual(failed.code, 0)
+    XCTAssertTrue(failed.output.contains("missing.m4a"), failed.output)
+  }
+
+  func testStopsATool() throws {
+    let start = Date()
+    let r = try XCTUnwrap(
+      run(
+        "ffmpeg", ["-re", "-f", "lavfi", "-i", "anullsrc", "-t", "50", "-f", "null", "-"],
+        in: try temporaryFolder(), stopAfter: 1))
+    XCTAssertNotEqual(r.code, 0)
+    XCTAssertLessThan(Date().timeIntervalSince(start), 20)
+  }
+
+  func testRunsNothingButTheTools() throws {
+    XCTAssertNil(run("ls", [], in: try temporaryFolder()))
+  }
+
   func testSkipsABrokenFile() {
     var events: [String] = []
     let done = expectation(description: "completed")

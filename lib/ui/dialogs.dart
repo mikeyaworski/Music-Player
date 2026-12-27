@@ -209,7 +209,7 @@ List<PopupMenuEntry<VoidCallback>> _youtubeActions(
       value: () => app.openLink(platform.youtubeSearch(searchTextFor(song))),
       child: const Text('Search for alternative'),
     ),
-    if (platform.isDesktopWindows)
+    if (platform.canImport)
       PopupMenuItem(
         value: () => replaceSong(context, song),
         child: const Text('Replace…'),

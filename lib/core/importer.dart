@@ -88,9 +88,11 @@ class ImportProblem implements Exception {
   const ImportProblem(this.message);
 }
 
-String _missing(String tool) =>
-    '$tool wasn\'t found. Install it and make sure it\'s on your PATH, '
-    'then restart Music Player.';
+String _missing(String tool) => Platform.isMacOS
+    ? '$tool wasn\'t found. Install it, for example with Homebrew: '
+          'brew install yt-dlp ffmpeg'
+    : '$tool wasn\'t found. Install it and make sure it\'s on your PATH, '
+          'then restart Music Player.';
 final missingYtDlp = _missing('yt-dlp');
 
 /// The last error in what yt-dlp or ffmpeg said.

@@ -99,7 +99,7 @@ class _LaterPageState extends State<LaterPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (platform.isDesktopWindows)
+        if (platform.canImport)
           IconButton(
             tooltip: 'Search and import',
             icon: const Icon(Icons.search_rounded, size: 20),

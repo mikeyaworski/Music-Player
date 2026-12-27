@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Connects the Dart side to playback, loudness measuring and the file system.
 final class Services {
   private let player: Player
+  private var tools: [Int: ToolRun] = [:]
 
   init(messenger: FlutterBinaryMessenger) {
     let playback = FlutterMethodChannel(name: "music_player/player", binaryMessenger: messenger)
@@ -41,6 +42,39 @@ final class Services {
         }
       }
 
+    let tools = FlutterMethodChannel(name: "music_player/tools", binaryMessenger: messenger)
+    tools.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "start":
+        guard let self, let args = call.arguments as? [String: Any], let id = args["id"] as? Int,
+          let tool = args["tool"] as? String, let arguments = args["args"] as? [String],
+          let directory = args["directory"] as? String
+        else { return result(false) }
+        let run = ToolRun(
+          directory: directory,
+          onOutput: { data, isError in
+            tools.invokeMethod(
+              "output",
+              arguments: [
+                "id": id, "data": FlutterStandardTypedData(bytes: data), "isError": isError,
+              ])
+          },
+          onFinished: { [weak self] code in
+            self?.tools[id] = nil
+            tools.invokeMethod("finished", arguments: ["id": id, "code": Int(code)])
+          })
+        self.tools[id] = run
+        run.start(tool, arguments) { [weak self] found in
+          if !found { self?.tools[id] = nil }
+          result(found)
+        }
+      case "stop":
+        self?.tools[call.arguments as? Int ?? 0]?.stop()
+        result(nil)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+
     FlutterMethodChannel(name: "music_player/macos", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
         let path = call.arguments as? String ?? ""
@@ -48,8 +82,9 @@ final class Services {
         case "dataDir": result(MusicFolder.dataDir())
         case "hasStorageAccess": result(MusicFolder.restore())
         case "pickFolder": MusicFolder.pick { result($0) }
-        case "pickFile": ZipFile.pick { result($0) }
-        case "pickSaveFile": ZipFile.pickNew(named: path) { result($0) }
+        case "pickFile": UserFile.pick([.zip]) { result($0) }
+        case "pickSongList": UserFile.pick([.commaSeparatedText, .zip]) { result($0) }
+        case "pickSaveFile": UserFile.pickNew(named: path) { result($0) }
         case "showIcon":
           // In the Dock, for as long as the app runs. Without a picture, as for
           // purple, it is the app's own icon again.
@@ -89,11 +124,11 @@ extension Song {
   }
 }
 
-/// Asks for a ZIP. The sandbox lets the app use the chosen file until it quits.
-enum ZipFile {
-  static func pick(_ done: @escaping (String?) -> Void) {
+/// Asks for a file. The sandbox lets the app use the chosen one until it quits.
+enum UserFile {
+  static func pick(_ types: [UTType], _ done: @escaping (String?) -> Void) {
     let panel = NSOpenPanel()
-    panel.allowedContentTypes = [.zip]
+    panel.allowedContentTypes = types
     panel.begin { done($0 == .OK ? panel.url?.path : nil) }
   }
 
