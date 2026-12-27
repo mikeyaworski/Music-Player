@@ -733,6 +733,7 @@ class _ColumnTitles extends StatelessWidget {
           button: true,
           child: InkWell(
             borderRadius: BorderRadius.circular(4),
+            mouseCursor: SystemMouseCursors.click,
             onTap: () => onSort(nextSort(sort, column)),
             child: Padding(
               padding: _cellPadding.copyWith(top: 4, bottom: 4),

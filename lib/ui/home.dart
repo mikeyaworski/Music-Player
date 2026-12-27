@@ -257,25 +257,38 @@ class _HomeState extends State<Home> {
             ],
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab.index,
-          onDestinationSelected: (i) => _go(_Tab.values[i]),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.music_note_rounded),
-              label: 'Songs',
+        bottomNavigationBar: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            NavigationBar(
+              selectedIndex: _tab.index,
+              onDestinationSelected: (i) => _go(_Tab.values[i]),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.music_note_rounded),
+                  label: 'Songs',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.library_music_rounded),
+                  label: 'Playlists',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.queue_music_rounded),
+                  label: 'Queue',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.bookmark_add_rounded),
+                  label: 'Download later',
+                ),
+              ],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.library_music_rounded),
-              label: 'Playlists',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.queue_music_rounded),
-              label: 'Queue',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.bookmark_add_rounded),
-              label: 'Download later',
+            // The bar has no setting for the cursor. This lies on top of it and
+            // lets clicks through.
+            const Positioned.fill(
+              child: MouseRegion(
+                opaque: false,
+                cursor: SystemMouseCursors.click,
+              ),
             ),
           ],
         ),

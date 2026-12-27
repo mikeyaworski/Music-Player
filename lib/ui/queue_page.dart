@@ -152,9 +152,12 @@ class _Tile extends StatelessWidget {
                     ),
                     ReorderableDragStartListener(
                       index: index,
-                      child: const Padding(
-                        padding: EdgeInsets.all(8),
-                        child: Icon(Icons.drag_handle, size: 20),
+                      child: const MouseRegion(
+                        cursor: SystemMouseCursors.grab,
+                        child: Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.drag_handle, size: 20),
+                        ),
                       ),
                     ),
                   ],

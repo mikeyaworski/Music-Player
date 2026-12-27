@@ -537,6 +537,14 @@ void main() {
         return true;
       },
     );
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(find.text('${updater.page}')));
+    await t.pumpAndSettle();
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.click,
+    );
+    await mouse.removePointer();
     await t.tap(find.text('${updater.page}'));
     expect(opened, ['https://github.com/a/b/releases/tag/v1.1.0']);
     updater
@@ -1357,6 +1365,42 @@ void main() {
     await cursor(find.text('A song'));
     await cursor(find.byTooltip('Remove'));
     await shot(t, 'hover_remove');
+
+    // These light up less, or not at all.
+    void at(Finder f, [MouseCursor want = SystemMouseCursors.click]) => expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      want,
+      reason: '$f',
+    );
+    Future<void> over(Finder f, [MouseCursor? want]) async {
+      await mouse.moveTo(t.getCenter(f.first));
+      await t.pumpAndSettle();
+      at(f, want ?? SystemMouseCursors.click);
+    }
+
+    await t.tap(find.text('Songs').first);
+    await t.pumpAndSettle();
+    await over(find.text('Artist'));
+    await over(find.byIcon(Icons.schedule_rounded));
+    app.player.playAll(app.library.songs);
+    await t.tap(find.text('Queue'));
+    await t.pumpAndSettle();
+    await over(find.byIcon(Icons.drag_handle), SystemMouseCursors.grab);
+
+    // A narrow window has the tabs at the bottom.
+    t.view.physicalSize = const Size(500, 720);
+    await t.pumpAndSettle();
+    for (final tab in ['Songs', 'Playlists', 'Queue', 'Download later']) {
+      final label = find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text(tab),
+      );
+      await over(label);
+      await t.tap(label);
+      await t.pumpAndSettle();
+      final bar = t.widget<NavigationBar>(find.byType(NavigationBar));
+      expect((bar.destinations[bar.selectedIndex] as dynamic).label, tab);
+    }
     await mouse.removePointer();
     await finish(t);
   });
@@ -1658,6 +1702,14 @@ void main() {
     expect(find.text('4:11'), findsOneWidget);
     expect(find.text('1:02:03'), findsOneWidget);
     await shot(t, 'search_youtube');
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(find.text('YouTube Music')));
+    await t.pumpAndSettle();
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.click,
+    );
+    await mouse.removePointer();
     const said = '[youtube:search] Downloading page 1';
     expect(find.text(said), findsNothing);
     await t.tap(find.text('Show log'));

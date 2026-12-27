@@ -154,6 +154,7 @@ class _Link extends StatelessWidget {
       child: InkWell(
         // A box right around the text would touch it. The line below is enough.
         hoverColor: Colors.transparent,
+        mouseCursor: SystemMouseCursors.click,
         onTap: () => AppScope.of(context).openLink(link),
         child: Text(
           '$link',

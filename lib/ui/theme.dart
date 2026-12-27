@@ -147,6 +147,9 @@ ThemeData buildTheme(Accent accent) {
         foregroundColor: const WidgetStatePropertyAll(Grays.text),
       ),
     ),
+    segmentedButtonTheme: const SegmentedButtonThemeData(
+      style: ButtonStyle(mouseCursor: _hand),
+    ),
     switchTheme: const SwitchThemeData(mouseCursor: _hand),
     checkboxTheme: const CheckboxThemeData(mouseCursor: _hand),
     popupMenuTheme: PopupMenuThemeData(
