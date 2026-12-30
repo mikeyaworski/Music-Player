@@ -177,6 +177,8 @@ class Remote extends ChangeNotifier {
     if (!guest.known) {
       guest.known = true;
       _guests.add(guest);
+      // Version 1.17.0 hangs up if the first message is a long one.
+      guest.link.send({'hello': id});
       _tellGuest(guest);
     }
     final what = m['do'];

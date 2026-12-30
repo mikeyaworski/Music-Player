@@ -89,7 +89,8 @@ class SecureLink {
   static const _pulseEvery = Duration(seconds: 4);
   static const _tooQuiet = Duration(seconds: 13);
 
-  /// Until the other side has proved itself, it can't make us wait for much.
+  /// Until whoever connects has proved itself, it can't make us wait for much.
+  /// The answer to that can be long: it has the whole queue.
   static const _firstMax = 4096, _max = 32 << 20;
 
   SecureLink(
@@ -155,7 +156,8 @@ class SecureLink {
     }
     if (!_inMessage) {
       final length = part.buffer.asByteData().getUint32(0);
-      if (length < _tag || length > (_received == 0 ? _firstMax : _max)) {
+      if (length < _tag ||
+          length > (_server && _received == 0 ? _firstMax : _max)) {
         return close();
       }
       _need = length;

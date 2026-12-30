@@ -274,6 +274,16 @@ void main() {
       await until(() => phone.engine.song == 'B.mp3');
     });
 
+    test('connects to a device that has a long queue already', () async {
+      await start();
+      desktop.player.playFrom([
+        for (var i = 0; i < 1388; i++) desktop.song('ABC'[i % 3]),
+      ], 0);
+      await connect();
+      expect(phone.controls.current!.path, 'A.mp3');
+      expect(phone.controls.queue.upNextCount, 500);
+    });
+
     test('sends long lists', () async {
       await start();
       await connect();
