@@ -994,7 +994,15 @@ class _HomeState extends State<Home> {
               ],
               if (app.updater case final updater?)
                 UpdateButton(updater, narrow: narrow),
-              if (platform.canImport) _importButton(context, app),
+              if (platform.canImport) ...[
+                IconButton(
+                  tooltip: 'Search for a song to import',
+                  iconSize: 22,
+                  onPressed: () => searchAndImport(context),
+                  icon: const Icon(Icons.travel_explore_rounded),
+                ),
+                _importButton(context, app),
+              ],
               _libraryMenu(context, app),
             ],
           ),

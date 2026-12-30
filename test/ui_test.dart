@@ -1777,6 +1777,52 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('searches for any song, and imports it', (t) async {
+    await start(t);
+    final asked = <String>[];
+    app.importer.startProcess =
+        (
+          tool,
+          args, {
+          workingDirectory,
+          environment,
+          includeParentEnvironment = true,
+          runInShell = false,
+          mode = ProcessStartMode.normal,
+        }) {
+          if (args.contains('--dump-single-json')) asked.add(args.last);
+          return fakeYoutube(tool, args, workingDirectory: workingDirectory);
+        };
+    await t.tap(find.byTooltip('Search for a song to import'));
+    await t.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(EditableText),
+    );
+    // Ready to type in.
+    expect(t.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    await shot(t, 'search_empty');
+    // Nothing is searched for until there is some text.
+    await t.tap(find.text('YouTube Music'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('YouTube'));
+    await t.pumpAndSettle();
+    expect(asked, isEmpty);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await t.enterText(field, 'cafe del mar');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pump();
+    await settle(t, () => shows('Café del Mar (Official Video)'));
+    expect(asked, ['ytsearch10:cafe del mar']);
+    await t.tap(find.text('Import').first);
+    await t.pump();
+    await settle(t, () => find.byType(AlertDialog).evaluate().isEmpty);
+    expect(app.imported.single.path, contains('result00001'));
+    expect(app.later.songs, isEmpty);
+    await finish(t);
+  });
+
   testWidgets('replaces a song with another version', (t) async {
     await start(t);
     app.importer.startProcess = fakeYoutube;

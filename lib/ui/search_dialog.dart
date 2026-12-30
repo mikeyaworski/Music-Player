@@ -10,7 +10,8 @@ import 'theme.dart';
 import 'tool_log.dart';
 
 /// Looks [text] up on YouTube, and imports the result that the user picks.
-Future<void> searchAndImport(BuildContext context, String text) =>
+/// Without any, the user first types what to look for.
+Future<void> searchAndImport(BuildContext context, [String text = '']) =>
     showDialog<void>(
       context: context,
       builder: (_) => _SearchDialog(text, title: 'Search and import'),
@@ -101,7 +102,7 @@ class _SearchDialogState extends State<_SearchDialog> {
       _problem = null;
       _imported = false;
     });
-    if (_found.containsKey(_music)) return;
+    if (_query.isEmpty || _found.containsKey(_music)) return;
     final music = _music, search = _search = _app.newSearch();
     _logs[music] = search.log;
     search.onLog = () {
@@ -252,6 +253,7 @@ class _SearchDialogState extends State<_SearchDialog> {
             children: [
               TextField(
                 controller: _text,
+                autofocus: widget.text.isEmpty,
                 enabled: _importing == null,
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _searchAgain(),
