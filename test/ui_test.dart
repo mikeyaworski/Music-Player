@@ -503,6 +503,40 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('a shortcut adds the selected songs to playlists', (t) async {
+    await start(t);
+    final dialog = find.widgetWithText(AlertDialog, 'Add to playlist');
+    for (final key in [
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.metaLeft, // Cmd on a Mac.
+    ]) {
+      Future<void> press() async {
+        await t.sendKeyDownEvent(key);
+        await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await t.sendKeyUpEvent(key);
+        await t.pumpAndSettle();
+      }
+
+      await t.tap(find.text('Two'), kind: PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+      await press();
+      expect(dialog, findsOneWidget);
+      await press(); // Not twice.
+      expect(dialog, findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+
+      // Also while the search has the keyboard.
+      await t.tap(find.byType(TextField).first);
+      await t.pumpAndSettle();
+      await press();
+      expect(dialog, findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+    }
+    await finish(t);
+  });
+
   testWidgets('ticks playlists with the keyboard', (t) async {
     await start(t);
     for (var i = 1; i <= 12; i++) {

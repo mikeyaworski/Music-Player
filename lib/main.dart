@@ -90,9 +90,12 @@ class _MusicAppState extends State<MusicApp> with WidgetsBindingObserver {
     final typing =
         focused?.findAncestorStateOfType<EditableTextState>() != null;
     var action = app.shortcuts.actionFor(chord);
-    // Text fields need their keys, except for getting to the search.
-    if (typing &&
-        (action != ShortcutAction.search || !chord.ctrl && !chord.alt)) {
+    // Text fields need their keys, except for getting to the search, and from
+    // there to the playlists for the selected songs.
+    final leaves =
+        action == ShortcutAction.search ||
+        action == ShortcutAction.addToPlaylist;
+    if (typing && (!leaves || !chord.ctrl && !chord.alt)) {
       action = null;
     }
     final repeat = e is KeyRepeatEvent;

@@ -112,7 +112,7 @@ class _HomeState extends State<Home> {
       }
       return true;
     }
-    if (typing) {
+    if (typing && action != ShortcutAction.addToPlaylist) {
       // These do nothing useful in a single line, so they are for the list.
       final lists = {
         LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown, //
