@@ -144,18 +144,52 @@ class _SearchDialogState extends State<_SearchDialog> {
     });
     final song = widget.replacing;
     final done = await (song == null
-        ? _app.importVideo(r.id)
+        ? _app.importVideo(r.id, quiet: true)
         : _app.importReplacement(song, r.id));
-    if (!mounted) return;
-    if (done) return Navigator.pop(context);
+    if (!mounted || !ModalRoute.of(context)!.isActive) {
+      // It was hidden, or is just closing, so what came of it has to be told elsewhere.
+      if (song != null) return;
+      if (done) return _app.sayImported(_app.imported.first);
+      if (_app.importer.problem case final problem?) _app.say(problem);
+      return;
+    }
+    // The bar that asks what to keep takes over. Otherwise the result now has
+    // buttons to play the song and to go to it.
+    if (done && song != null) return Navigator.pop(context);
     setState(() {
       _importing = null;
       _problem = _app.importer.problem;
     });
   }
 
-  Widget _result(YoutubeResult r, {required bool have}) {
+  /// For a result that is in the library already, as [song].
+  Widget _here(Song song) {
+    final player = _app.player;
+    final current = player.current?.path == song.path;
+    final playing = current && player.playing;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        IconButton(
+          tooltip: playing ? 'Pause' : 'Play',
+          icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+          onPressed: () => current ? player.toggle() : player.playNow(song),
+        ),
+        IconButton(
+          tooltip: 'Show in library',
+          icon: const Icon(Icons.library_music_rounded, size: 20),
+          onPressed: () {
+            Navigator.pop(context);
+            _app.showSong(song);
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _result(YoutubeResult r, Song? here) {
     final about = [
+      if (here != null) 'In your library',
       if (r.by.isNotEmpty) r.by,
       if (r.album.isNotEmpty) r.album,
     ].join(' · ');
@@ -186,11 +220,8 @@ class _SearchDialogState extends State<_SearchDialog> {
           ),
           SizedBox(
             width: 104,
-            child: have
-                ? const Tooltip(
-                    message: 'Already in your library',
-                    child: Icon(Icons.check_rounded, color: Grays.faint),
-                  )
+            child: here != null
+                ? _here(here)
                 : FilledButton.tonal(
                     onPressed: _app.importer.running ? null : () => _import(r),
                     child: const Text('Import'),
@@ -208,13 +239,13 @@ class _SearchDialogState extends State<_SearchDialog> {
     }
     if (results == null) return const SizedBox();
     if (results.isEmpty) return const Center(child: Text('Nothing found.'));
-    final have = {for (final s in _app.library.songs) ?youtubeIdOf(s.path)};
+    final have = {for (final s in _app.library.songs) ?youtubeIdOf(s.path): s};
     return Material(
       type: MaterialType.transparency,
       child: ListView(
-        children: [
-          for (final r in results) _result(r, have: have.contains(r.id)),
-        ],
+        // Still at the same place after an import.
+        key: PageStorageKey((_query, _music)),
+        children: [for (final r in results) _result(r, have[r.id])],
       ),
     );
   }
@@ -242,7 +273,7 @@ class _SearchDialogState extends State<_SearchDialog> {
     final job = _app.importer, colors = Theme.of(context).colorScheme;
     final busy = _search != null || _importing != null;
     return ListenableBuilder(
-      listenable: Listenable.merge([job, _app.library]),
+      listenable: Listenable.merge([job, _app.library, _app.player]),
       builder: (context, _) => AlertDialog(
         title: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         content: SizedBox(

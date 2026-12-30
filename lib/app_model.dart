@@ -55,6 +55,9 @@ class AppModel {
   })
   screenKeys = noScreenKeys;
 
+  /// Goes to a song in the list of all songs. Set by the screen with that list.
+  void Function(Song song) showSong = (_) {};
+
   /// Null where the app doesn't update itself.
   Updater? updater;
   final File _settings;
@@ -657,6 +660,42 @@ class AppModel {
     }
 
     player.addListener(close);
+  }
+
+  /// Says that [song] was imported, with buttons to play it and to go to it.
+  void sayImported(Song song) {
+    final bar = messenger.currentState;
+    Widget button(String label, void Function(Song) act) => TextButton(
+      onPressed: () {
+        bar?.hideCurrentSnackBar();
+        act(song);
+      },
+      child: Text(label),
+    );
+    bar
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Imported "${song.title}"'),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  button('Play', player.playNow),
+                  button('Show in library', showSong),
+                ],
+              ),
+            ],
+          ),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 10),
+          persist: false,
+          width: 360,
+        ),
+      );
   }
 
   void say(String message, {VoidCallback? undo}) {

@@ -76,12 +76,15 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
-    _keysFrom = AppScope.of(context)..screenKeys = _onKey;
+    _keysFrom = AppScope.of(context)
+      ..screenKeys = _onKey
+      ..showSong = _showSong;
   }
 
   @override
   void dispose() {
     if (_keysFrom.screenKeys == _onKey) _keysFrom.screenKeys = noScreenKeys;
+    if (_keysFrom.showSong == _showSong) _keysFrom.showSong = (_) {};
     _search.dispose();
     _searchFocus.dispose();
     _filter.dispose();
@@ -174,6 +177,11 @@ class _HomeState extends State<Home> {
   void _goBack(Playlist? playlist) => playlist != null && playlist.archived
       ? _goArchive()
       : _go(_Tab.playlists);
+
+  void _showSong(Song song) {
+    _go(_Tab.songs);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.show?.call(song));
+  }
 
   /// Shows the songs that match, such as those of an artist.
   void _show(String query) {

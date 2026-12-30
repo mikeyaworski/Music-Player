@@ -1894,7 +1894,7 @@ void main() {
     await shot(t, 'search_failed');
     await t.tap(find.text('Import').first);
     await t.pump();
-    await settle(t, () => find.byType(AlertDialog).evaluate().isEmpty);
+    await settle(t, () => shows('In your library · Björk'));
     expect(app.imported.single.path, contains('result00001'));
     expect(app.replacing.value, null);
     await finish(t);
@@ -1940,9 +1940,58 @@ void main() {
     expect(asked, ['ytsearch10:cafe del mar']);
     await t.tap(find.text('Import').first);
     await t.pump();
-    await settle(t, () => find.byType(AlertDialog).evaluate().isEmpty);
-    expect(app.imported.single.path, contains('result00001'));
+    await settle(t, () => shows('In your library · Björk'));
+    final song = app.imported.single;
+    expect(song.path, contains('result00001'));
     expect(app.later.songs, isEmpty);
+    await shot(t, 'search_imported');
+
+    // What was imported can be played and found right there.
+    expect(app.player.hasSong, isFalse);
+    await t.tap(find.byTooltip('Play').last);
+    await t.pumpAndSettle();
+    expect(app.player.current!.path, song.path);
+    expect(app.player.playing, isTrue);
+    final dialog = find.byType(AlertDialog);
+    await t.tap(find.descendant(of: dialog, matching: find.byTooltip('Pause')));
+    await t.pumpAndSettle();
+    expect(app.player.playing, isFalse);
+    await t.tap(find.byTooltip('Show in library'));
+    await t.pumpAndSettle();
+    expect(dialog, findsNothing);
+    bool chosen(String title) => find
+        .ancestor(
+          of: find.text(title),
+          matching: find.byWidgetPredicate(
+            (w) => w is Material && w.color == Grays.selected,
+          ),
+        )
+        .evaluate()
+        .isNotEmpty;
+    expect(chosen(song.title), isTrue);
+    await shot(t, 'search_shown');
+
+    // If the import was hidden, a message has the same buttons. The song is
+    // shown from any page, whatever was searched for there.
+    await t.enterText(find.byType(TextField).first, 'nothing');
+    await t.tap(find.byTooltip('Search for a song to import'));
+    await t.pumpAndSettle();
+    await t.enterText(field, 'cafe');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pump();
+    await settle(t, () => shows('Café del Mar (Official Video)'));
+    await t.tap(find.text('Import').first);
+    await t.pump();
+    await t.tap(find.text('Hide'));
+    await t.pump();
+    await settle(t, () => shows('Show in library'));
+    await shot(t, 'search_hidden');
+    final second = app.imported.single;
+    expect(second.path, contains('result00002'));
+    await t.tap(find.text('Show in library'));
+    await t.pumpAndSettle();
+    expect(chosen(second.title), isTrue);
+    expect(find.text('Show in library'), findsNothing);
     await finish(t);
   });
 

@@ -49,8 +49,11 @@ class SongDrag {
   SongDrag(this.songs, this.playlist, this.indexes);
 }
 
-/// Gives keys to the list that is shown.
+/// Gives keys to the list that is shown, and brings songs into view.
 class SongListKeys {
+  /// Selects a song and scrolls to it.
+  void Function(Song song)? show;
+
   /// Returns false if the list has no use for the key.
   bool Function(Chord key, ShortcutAction? action, {required bool repeat})?
   onKey;
@@ -120,7 +123,9 @@ class _SongListState extends State<SongList> {
   @override
   void initState() {
     super.initState();
-    widget.keys.onKey = _onKey;
+    widget.keys
+      ..onKey = _onKey
+      ..show = _show;
   }
 
   @override
@@ -156,6 +161,7 @@ class _SongListState extends State<SongList> {
   void dispose() {
     // The next list may be there already.
     if (widget.keys.onKey == _onKey) widget.keys.onKey = null;
+    if (widget.keys.show == _show) widget.keys.show = null;
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -280,6 +286,16 @@ class _SongListState extends State<SongList> {
     }
     _reveal(to);
     return true;
+  }
+
+  void _show(Song song) {
+    final i = widget.rows.indexWhere((r) => r.song?.path == song.path);
+    if (i < 0) return;
+    if (_mouse) {
+      _focus.requestFocus();
+      _selectOnly(i);
+    }
+    _reveal(i);
   }
 
   void _reveal(int i) {

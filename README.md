@@ -93,6 +93,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   one file or as a ZIP, and others with columns for the title and artist.
 - **Search for a song to import**, the globe at the top on Windows and macOS, searches
   YouTube or YouTube Music for whatever you type, and imports the result you choose.
+  The result then has buttons to play the song and to show it in your library.
 - **Replace…** in a song's menu, on Windows and macOS, looks for another version of it and
   imports the one you choose. You can then listen to both, and either keep the
   new one, which deletes the original and takes its place in your playlists and
