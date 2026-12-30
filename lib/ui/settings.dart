@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../platform.dart' as platform;
+import 'devices.dart';
 import 'shortcuts_dialog.dart';
 import 'theme.dart';
 import 'update.dart';
@@ -81,6 +82,7 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                   value: app.ownMediaKeys,
                   onChanged: (on) => setState(() => app.setOwnMediaKeys(on)),
                 ),
+              const RemoteSettings(),
               if (!platform.isPhone)
                 ListTile(
                   contentPadding: rowPadding,

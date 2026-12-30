@@ -1,0 +1,215 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'secure_link.dart';
+
+/// Another device of the user, with the app open.
+class NearbyDevice {
+  final String id, name;
+  final InternetAddress address;
+  final int port;
+  final DateTime seen;
+  const NearbyDevice(this.id, this.name, this.address, this.port, this.seen);
+}
+
+/// Finds the devices on this network that have the same secret. Each says every
+/// few seconds that it is there, to everyone on the network, but only those with
+/// the secret can read it.
+class Nearby {
+  static const port = 47321;
+  static const _every = Duration(seconds: 4);
+  static const _gone = Duration(seconds: 14);
+  static final _magic = ascii.encode('MPR1');
+
+  final String id, name;
+
+  /// Where this device can be connected to.
+  final int linkPort;
+  final Uint8List _key;
+  final void Function() onChanged;
+
+  /// Whether to tell others now. It would be a waste while a phone is idle.
+  final bool Function() announce;
+
+  /// Tests set these, to have several devices in one.
+  final int listenPort;
+  final List<(InternetAddress, int)>? sendTo;
+
+  final devices = <String, NearbyDevice>{};
+  RawDatagramSocket? _socket;
+  Timer? _timer;
+  bool _stopped = false;
+
+  Nearby({
+    required Uint8List secret,
+    required this.id,
+    required this.name,
+    required this.linkPort,
+    required this.onChanged,
+    required this.announce,
+    this.listenPort = port,
+    this.sendTo,
+  }) : _key = deriveKey(secret, 'nearby');
+
+  void start() {
+    _timer = Timer.periodic(_every, (_) => look());
+    look();
+  }
+
+  void stop() {
+    _stopped = true;
+    _timer?.cancel();
+    _socket?.close();
+    _socket = null;
+  }
+
+  /// Says that we are here, and asks who else is.
+  Future<void> look() async {
+    final before = devices.length;
+    final now = DateTime.now();
+    devices.removeWhere((_, d) => now.difference(d.seen) > _gone);
+    if (devices.length != before) onChanged();
+    if (!announce()) return;
+    try {
+      await _open();
+      if (sendTo case final to?) {
+        return await _send(InternetAddress.anyIPv4, to, ask: true);
+      }
+      for (final i in await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+      )) {
+        for (final a in i.addresses.where((a) => _isPrivate(a.rawAddress))) {
+          await _send(a, [
+            // Everyone on this network, assuming that it has the usual size.
+            (
+              InternetAddress.fromRawAddress(
+                Uint8List.fromList([...a.rawAddress.take(3), 255]),
+              ),
+              listenPort,
+            ),
+            // The same for any size, but some systems send it to one network
+            // only, which can be that of a virtual machine, or not at all.
+            (InternetAddress('255.255.255.255'), listenPort),
+          ], ask: true);
+        }
+      }
+    } on SocketException {
+      // No network right now. The next time may go better.
+    }
+  }
+
+  Future<void> _open() async {
+    if (_socket != null || _stopped) return;
+    final socket = await RawDatagramSocket.bind(
+      InternetAddress.anyIPv4,
+      listenPort,
+    );
+    if (_stopped || _socket != null) return socket.close();
+    _socket = socket;
+    void lost() {
+      if (_socket == socket) _socket = null; // look() opens another.
+      socket.close();
+    }
+
+    socket.listen(
+      (e) {
+        if (e != RawSocketEvent.read) return;
+        try {
+          for (Datagram? d; (d = socket.receive()) != null;) {
+            _onPacket(d!);
+          }
+        } on SocketException {
+          // Windows says so here if a device that we answered is gone.
+        }
+      },
+      onError: (_) => lost(),
+      onDone: lost,
+    );
+  }
+
+  static bool _isPrivate(List<int> a) =>
+      a[0] == 10 ||
+      a[0] == 192 && a[1] == 168 ||
+      a[0] == 172 && a[1] >= 16 && a[1] < 32;
+
+  /// Not with the socket that listens: Dart closes a socket for good when it
+  /// can't reach one address.
+  Future<void> _send(
+    InternetAddress from,
+    List<(InternetAddress, int)> to, {
+    required bool ask,
+  }) async {
+    final nonce = randomBytes(12);
+    final text = jsonEncode({
+      'id': id,
+      'name': name,
+      'port': linkPort,
+      'listen': listenPort,
+      'ask': ask,
+    });
+    final packet = [
+      ..._magic,
+      ...nonce,
+      ...seal(_key, nonce, Uint8List.fromList(utf8.encode(text))),
+    ];
+    RawDatagramSocket? socket;
+    try {
+      socket = await RawDatagramSocket.bind(from, 0);
+      socket
+        ..broadcastEnabled = true
+        ..listen((_) {}, onError: (_) {});
+      for (final (address, port) in to) {
+        socket.send(packet, address, port);
+      }
+    } on SocketException {
+      // That network doesn't allow it; there may be others.
+    } finally {
+      socket?.close();
+    }
+  }
+
+  void _onPacket(Datagram d) {
+    final data = d.data;
+    if (data.length < 16 || data.length > 2048) return;
+    for (var i = 0; i < 4; i++) {
+      if (data[i] != _magic[i]) return;
+    }
+    final plain = unseal(
+      _key,
+      Uint8List.fromList(data.sublist(4, 16)),
+      Uint8List.fromList(data.sublist(16)),
+    );
+    if (plain == null) return; // Someone else's.
+    final NearbyDevice device;
+    final bool ask;
+    final int listens;
+    try {
+      final j = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+      device = NearbyDevice(
+        j['id'] as String,
+        j['name'] as String,
+        d.address,
+        j['port'] as int,
+        DateTime.now(),
+      );
+      ask = j['ask'] as bool;
+      listens = j['listen'] as int;
+    } catch (_) {
+      return;
+    }
+    if (device.id == id) return;
+    // Not every phone hears what is sent to everyone, so answer it directly.
+    if (ask) {
+      _send(InternetAddress.anyIPv4, [(d.address, listens)], ask: false);
+    }
+    final before = devices[device.id];
+    devices[device.id] = device;
+    if (before?.name != device.name ||
+        before?.address != device.address ||
+        before?.port != device.port) {
+      onChanged();
+    }
+  }
+}

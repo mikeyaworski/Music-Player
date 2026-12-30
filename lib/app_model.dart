@@ -13,6 +13,8 @@ import 'core/later.dart';
 import 'core/library.dart';
 import 'core/loudness.dart';
 import 'core/playlists.dart';
+import 'core/remote_secret.dart';
+import 'core/secure_link.dart';
 import 'core/shortcuts.dart';
 import 'core/song.dart';
 import 'core/spotify.dart';
@@ -20,9 +22,11 @@ import 'core/spotify_account.dart';
 import 'core/tags.dart';
 import 'core/updater.dart';
 import 'core/youtube_search.dart';
+import 'controls.dart';
 import 'mac_tools.dart';
 import 'platform.dart' as platform;
 import 'player.dart';
+import 'remote.dart';
 import 'ui/theme.dart';
 
 enum SortBy { title, artist, album, newest }
@@ -38,7 +42,19 @@ bool noScreenKeys(
 class AppModel {
   final Library library;
   final PlaylistStore playlists;
+
+  /// The player on this device. Screens use [controls].
   final PlayerController player;
+
+  /// The player that is shown and controlled, which can be another device's.
+  late final controls = Controls(player, library);
+  late final Remote remote = Remote(
+    controls,
+    secret: RemoteSecret(),
+    volume: platform.isPhone ? null : volume,
+    setVolume: (v) => _setVolumeHere(v, done: true),
+    toggleMute: _toggleMuteHere,
+  );
   final Loudness loudness;
   final importer = YoutubeImport();
   final SpotifyAccount spotify;
@@ -83,6 +99,9 @@ class AppModel {
         ..killProcess = tools.stop;
     }
     player.onMessage = say;
+    remote
+      ..onMessage = say
+      ..onListening = platform.hearBroadcasts;
     playlists.onSaveFailed = _saveFailed;
     player.addListener(_updateMediaKeys);
   }
@@ -116,6 +135,7 @@ class AppModel {
 
   Future<void> _restore() async {
     String? root;
+    var remoteOn = false;
     try {
       final j =
           jsonDecode(_settings.readAsStringSync()) as Map<String, dynamic>;
@@ -126,6 +146,8 @@ class AppModel {
       loudness.enabled = j['normalize'] as bool;
       loudness.skipSilence = j['skipSilence'] as bool? ?? true;
       checkUpdates = j['checkUpdates'] as bool? ?? true;
+      remoteOn = j['remote'] as bool? ?? false;
+      remote.id = j['deviceId'] as String? ?? '';
       _ownMediaKeys = j['ownMediaKeys'] as bool;
       searchMusic = j['searchMusic'] as bool? ?? false;
       closedFolders.addAll([
@@ -143,7 +165,9 @@ class AppModel {
       playlists.open(root);
       later.open(root);
       shortcuts.open(root);
+      remote.secret.open(root);
       player.restore();
+      if (remoteOn) await setRemote(true);
       refresh(quiet: true);
     }
   }
@@ -159,6 +183,8 @@ class AppModel {
       'skipSilence': loudness.skipSilence,
       'ownMediaKeys': _ownMediaKeys,
       'checkUpdates': checkUpdates,
+      'remote': remote.on,
+      if (remote.id.isNotEmpty) 'deviceId': remote.id,
       'searchMusic': searchMusic,
       'closedFolders': [...closedFolders],
       if (replacing.value case final r?)
@@ -218,6 +244,17 @@ class AppModel {
 
   void setSort(SortBy by) {
     sort.value = by;
+    _save();
+  }
+
+  /// Whether this device and the user's others can control each other.
+  Future<void> setRemote(bool on) async {
+    if (on) {
+      if (remote.id.isEmpty) remote.id = base64Url.encode(randomBytes(9));
+      if (remote.name.isEmpty) remote.name = await platform.deviceName();
+      if (!tryEdit(remote.secret.ensure)) return;
+    }
+    remote.setOn(on);
     _save();
   }
 
@@ -483,15 +520,15 @@ class AppModel {
   bool control(ShortcutAction action) {
     switch (action) {
       case ShortcutAction.playPause:
-        player.toggle();
+        controls.toggle();
       case ShortcutAction.next:
-        player.next();
+        controls.next();
       case ShortcutAction.previous:
-        player.previous();
+        controls.previous();
       case ShortcutAction.forward:
-        player.seekBy(5000);
+        controls.seekBy(5000);
       case ShortcutAction.back:
-        player.seekBy(-5000);
+        controls.seekBy(-5000);
       case ShortcutAction.volumeUp:
         _stepVolume(5);
       case ShortcutAction.volumeDown:
@@ -499,9 +536,9 @@ class AppModel {
       case ShortcutAction.mute:
         toggleMute();
       case ShortcutAction.shuffle:
-        player.setShuffle(!player.queue.shuffle);
+        controls.setShuffle(!controls.queue.shuffle);
       case ShortcutAction.repeat:
-        player.cycleRepeat();
+        controls.cycleRepeat();
       default:
         return false;
     }
@@ -510,6 +547,11 @@ class AppModel {
 
   Timer? _saveVolume;
   void _stepVolume(double by) {
+    if (controls.elsewhere) {
+      final now = shownVolume;
+      if (now != null) setVolume((now + by).clamp(0, 100));
+      return;
+    }
     setVolume((volume.value + by).clamp(0, 100));
     // The key may be held down.
     _saveVolume?.cancel();
@@ -517,16 +559,27 @@ class AppModel {
   }
 
   double _beforeMute = 100;
-  void toggleMute() {
+  void toggleMute() =>
+      controls.elsewhere ? controls.toggleMuteElsewhere() : _toggleMuteHere();
+
+  void _toggleMuteHere() {
     if (volume.value > 0) {
       _beforeMute = volume.value;
-      setVolume(0, done: true);
+      _setVolumeHere(0, done: true);
     } else {
-      setVolume(_beforeMute, done: true);
+      _setVolumeHere(_beforeMute, done: true);
     }
   }
 
-  void setVolume(double v, {bool done = false}) {
+  /// Of the device that is controlled. Null if it can't be changed from here.
+  double? get shownVolume =>
+      controls.elsewhere ? controls.volumeElsewhere : volume.value;
+
+  void setVolume(double v, {bool done = false}) => controls.elsewhere
+      ? controls.setVolumeElsewhere(v)
+      : _setVolumeHere(v, done: done);
+
+  void _setVolumeHere(double v, {bool done = false}) {
     volume.value = v;
     player.engine.setVolume(v);
     if (done) _save();
@@ -538,6 +591,8 @@ class AppModel {
     playlists.open(folder);
     later.open(folder);
     shortcuts.open(folder);
+    remote.secret.open(folder);
+    if (remote.on) tryEdit(remote.secret.ensure);
     player.libraryChanged();
     _save();
     refresh();
@@ -552,6 +607,7 @@ class AppModel {
       playlists.reload();
       later.reload();
       shortcuts.reload();
+      remote.secret.reload();
       final changes = [
         if (r.added > 0) '${r.added} added',
         if (r.updated > 0) '${r.updated} updated',
@@ -651,15 +707,15 @@ class AppModel {
   /// Leaves no song active at all. Only offered while nothing plays, so that
   /// the music can't be stopped by accident.
   void clearPlayer() {
-    say('Player cleared', undo: player.clear());
+    say('Player cleared', undo: controls.clear());
     // Once there is a song again, the message would only cover the player.
     void close() {
-      if (!player.hasSong && player.queue.queued.isEmpty) return;
-      player.removeListener(close);
+      if (!controls.hasSong && controls.queue.queued.isEmpty) return;
+      controls.removeListener(close);
       messenger.currentState?.hideCurrentSnackBar();
     }
 
-    player.addListener(close);
+    controls.addListener(close);
   }
 
   /// Says that [song] was imported, with buttons to play it and to go to it.
@@ -684,7 +740,7 @@ class AppModel {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  button('Play', player.playNow),
+                  button('Play', controls.playNow),
                   button('Show in library', showSong),
                 ],
               ),

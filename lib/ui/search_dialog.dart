@@ -164,7 +164,7 @@ class _SearchDialogState extends State<_SearchDialog> {
 
   /// For a result that is in the library already, as [song].
   Widget _here(Song song) {
-    final player = _app.player;
+    final player = _app.controls;
     final current = player.current?.path == song.path;
     final playing = current && player.playing;
     return Row(
@@ -273,7 +273,7 @@ class _SearchDialogState extends State<_SearchDialog> {
     final job = _app.importer, colors = Theme.of(context).colorScheme;
     final busy = _search != null || _importing != null;
     return ListenableBuilder(
-      listenable: Listenable.merge([job, _app.library, _app.player]),
+      listenable: Listenable.merge([job, _app.library, _app.controls]),
       builder: (context, _) => AlertDialog(
         title: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         content: SizedBox(
@@ -379,7 +379,7 @@ class _ReplacementBarState extends State<ReplacementBar> {
   }
 
   Widget _listen(AppModel app, String label, Song song) {
-    final player = app.player;
+    final player = app.controls;
     final current = player.current?.path == song.path;
     final playing = current && player.playing;
     return TextButton.icon(
@@ -398,7 +398,7 @@ class _ReplacementBarState extends State<ReplacementBar> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app.replacing, app.library, app.player]),
+      listenable: Listenable.merge([app.replacing, app.library, app.controls]),
       builder: (context, _) {
         final r = app.replacingSongs;
         if (r == null) return const SizedBox();

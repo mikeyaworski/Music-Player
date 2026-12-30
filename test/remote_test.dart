@@ -1,0 +1,445 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:music_player/controls.dart';
+import 'package:music_player/core/library.dart';
+import 'package:music_player/core/play_queue.dart';
+import 'package:music_player/core/remote_secret.dart';
+import 'package:music_player/core/secure_link.dart';
+import 'package:music_player/core/song.dart';
+import 'package:music_player/engine/audio_engine.dart';
+import 'package:music_player/player.dart';
+import 'package:music_player/remote.dart';
+
+class _Engine extends AudioEngine {
+  String? song;
+  int? soughtTo;
+  @override
+  void open(Track track, {required bool play, int startMs = 0}) {
+    song = track.id;
+    onEvent(PlayingChanged(play));
+  }
+
+  @override
+  void setNext(Track? track) {}
+  @override
+  void play() => onEvent(PlayingChanged(true));
+  @override
+  void pause() => onEvent(PlayingChanged(false));
+  @override
+  void stop() {
+    song = null;
+    onEvent(PlayingChanged(false));
+  }
+
+  @override
+  void seek(int ms) => soughtTo = ms;
+  @override
+  void setGain(double db) {}
+}
+
+/// All that a device has for this.
+class _Device {
+  final Directory dir;
+  final engine = _Engine();
+  final volume = ValueNotifier<double>(100);
+  final said = <String>[];
+  late final Library library;
+  late final PlayerController player;
+  late final Controls controls;
+  late final Remote remote;
+
+  _Device._(this.dir);
+
+  static Future<_Device> make(
+    String name,
+    List<String> songs, {
+    required int port,
+    required int otherPort,
+    String? secret = 'the same secret for both',
+  }) async {
+    final d = _Device._(Directory.systemTemp.createTempSync('remote'));
+    final root = d.dir.path.replaceAll('\\', '/');
+    for (final s in songs) {
+      File('test/fixtures/untagged_cbr.mp3').copySync('$root/$s.mp3');
+    }
+    d.library = Library('$root/.data')..open(root);
+    await d.library.refresh();
+    d.player = PlayerController(d.engine, d.library, '$root/.data')
+      ..onMessage = (m) => d.said.add('here: $m');
+    d.controls = Controls(d.player, d.library);
+    d.remote =
+        Remote(
+            d.controls,
+            secret: RemoteSecret()..open(root),
+            volume: d.volume,
+            setVolume: (v) => d.volume.value = v,
+            toggleMute: () => d.volume.value = 0,
+            listenPort: port,
+            sendTo: [(InternetAddress.loopbackIPv4, otherPort)],
+          )
+          ..id = name
+          ..name = name
+          ..onMessage = d.said.add;
+    if (secret != null) d.remote.secret.set(secret);
+    d.remote.setOn(true);
+    return d;
+  }
+
+  Song song(String name) => library.find('$name.mp3')!;
+
+  Future<void> close() async {
+    remote.dispose();
+    remote.secret.dispose();
+    player.save();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    dir.deleteSync(recursive: true);
+  }
+}
+
+Future<void> until(bool Function() done, [String what = '']) async {
+  final watch = Stopwatch()..start();
+  while (!done()) {
+    if (watch.elapsed > const Duration(seconds: 12)) fail('Never: $what');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
+Future<int> freePort() async {
+  final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+  final port = s.port;
+  s.close();
+  return port;
+}
+
+Uint8List hex(String s) => Uint8List.fromList([
+  for (var i = 0; i < s.length; i += 2)
+    int.parse(s.substring(i, i + 2), radix: 16),
+]);
+
+void main() {
+  group('control', () {
+    late _Device phone, desktop;
+
+    Future<void> start({
+      List<String> onPhone = const ['A', 'B', 'C'],
+      List<String> onDesktop = const ['A', 'B', 'C'],
+      String? other,
+    }) async {
+      final p = await freePort(), d = await freePort();
+      phone = await _Device.make('Phone', onPhone, port: p, otherPort: d);
+      desktop = await _Device.make(
+        'Desktop',
+        onDesktop,
+        port: d,
+        otherPort: p,
+        secret: other ?? 'the same secret for both',
+      );
+    }
+
+    Future<void> connect() async {
+      await until(() => phone.remote.devices.isNotEmpty, 'found');
+      phone.remote.choose(phone.remote.devices.single);
+      await until(() => phone.remote.connected, 'connected');
+    }
+
+    tearDown(() async {
+      await phone.close();
+      await desktop.close();
+    });
+
+    test('shows and controls what another device plays', () async {
+      await start();
+      desktop.player.playFrom(desktop.library.songs, 0);
+      await connect();
+      final c = phone.controls;
+      expect(phone.remote.target!.name, 'Desktop');
+      expect(c.current!.path, desktop.player.current!.path);
+      expect(c.playing, isTrue);
+      expect(c.queue.upNextCount, 2);
+
+      c.next();
+      await until(() => c.current!.path == desktop.library.songs[1].path);
+      c.toggle();
+      await until(() => !desktop.player.playing && !c.playing);
+      c.seek(0);
+      await until(() => desktop.engine.soughtTo == 0);
+      c.setShuffle(true);
+      await until(() => desktop.player.queue.shuffle && c.queue.shuffle);
+      c.cycleRepeat();
+      await until(() => c.queue.repeat == LoopMode.all);
+      c.setVolumeElsewhere(30);
+      await until(() => desktop.volume.value == 30);
+      c.toggleMuteElsewhere();
+      await until(() => desktop.volume.value == 0);
+
+      // What happens over there shows here.
+      desktop.engine.onEvent(PositionChanged(1234));
+      await until(() => c.position.value == 1234);
+
+      // None of it touched this device.
+      expect(phone.engine.song, isNull);
+      expect(phone.player.hasSong, isFalse);
+      phone.remote.choose(null);
+      expect(c.hasSong, isFalse);
+      expect(desktop.player.hasSong, isTrue);
+    });
+
+    test('changes the queue there', () async {
+      await start();
+      await connect();
+      final c = phone.controls, there = desktop.player.queue;
+      c.playFrom([phone.song('A'), phone.song('B'), phone.song('C')], 1);
+      await until(() => desktop.engine.song == 'B.mp3');
+      await until(() => c.queue.upNextCount == 1);
+      c.addToQueue([phone.song('A'), phone.song('B')]);
+      await until(() => c.queue.queued.length == 2);
+      expect(phone.said, ['Added 2 songs to queue']);
+      expect(desktop.said, isEmpty);
+      c.moveQueued(0, 1);
+      await until(() => listEquals(c.queue.queued, ['B.mp3', 'A.mp3']));
+      c.removeQueued(0);
+      await until(() => listEquals(there.queued, ['A.mp3']));
+      await until(() => c.queue.queued.length == 1);
+      c.jumpToUpNext(0);
+      await until(() => desktop.engine.song == 'C.mp3');
+      final undo = c.clear();
+      await until(() => !desktop.player.hasSong && !c.hasSong);
+      undo();
+      await until(() => c.current?.path == 'C.mp3');
+    });
+
+    test('a row that moved on meanwhile is left alone', () async {
+      await start();
+      await connect();
+      phone.controls.playFrom([phone.song('A'), phone.song('B')], 0);
+      await until(() => phone.controls.queue.upNextCount == 1);
+      desktop.player.playFrom([desktop.song('B'), desktop.song('C')], 0);
+      phone.controls.removeUpNext(0); // Still shows B, but C is there now.
+      await until(() => phone.controls.current?.path == 'B.mp3');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(desktop.player.queue.upNextAt(0), 'C.mp3');
+    });
+
+    test('says which songs the other does not have', () async {
+      await start(onDesktop: ['A', 'C', 'D']);
+      await connect();
+      final c = phone.controls;
+      c.playNow(phone.song('B'));
+      await until(() => phone.said.isNotEmpty);
+      expect(phone.said.single, 'B isn\'t on Desktop');
+      expect(desktop.engine.song, isNull);
+      c.playFrom([phone.song('A'), phone.song('B'), phone.song('C')], 2);
+      await until(() => desktop.engine.song == 'C.mp3');
+      // And shows a song that isn't here.
+      desktop.player.playNow(desktop.song('D'));
+      await until(() => c.current?.path == 'D.mp3');
+      expect(c.current!.title, 'D');
+    });
+
+    test('devices with other secrets never meet', () async {
+      await start(other: 'another secret altogether');
+      phone.remote.setVisible(true);
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(phone.remote.devices, isEmpty);
+      expect(desktop.remote.devices, isEmpty);
+    });
+
+    test('comes back by itself', () async {
+      await start();
+      desktop.player.playFrom([desktop.song('A')], 0);
+      await connect();
+      desktop.remote.setOn(false);
+      await until(() => !phone.remote.connected, 'lost');
+      expect(phone.remote.target!.name, 'Desktop');
+      phone.controls.next();
+      expect(phone.said, ['Not connected to Desktop']);
+      desktop.remote.setOn(true); // On another port.
+      await until(() => phone.remote.connected, 'back');
+      expect(phone.controls.current!.path, 'A.mp3');
+    });
+
+    test('works both ways at once', () async {
+      await start();
+      await connect();
+      await until(() => desktop.remote.devices.isNotEmpty);
+      desktop.remote.choose(desktop.remote.devices.single);
+      await until(() => desktop.remote.connected);
+      phone.controls.playNow(phone.song('A'));
+      desktop.controls.playNow(desktop.song('B'));
+      await until(() => desktop.engine.song == 'A.mp3');
+      await until(() => phone.engine.song == 'B.mp3');
+    });
+
+    test('sends long lists', () async {
+      await start();
+      await connect();
+      final many = [for (var i = 0; i < 20000; i++) phone.song('ABC'[i % 3])];
+      phone.controls.playFrom(many, 19000);
+      await until(() => desktop.engine.song != null, 'played');
+      expect(desktop.player.queue.upNextCount, 999);
+      await until(() => phone.controls.queue.upNextCount == 500);
+    });
+  });
+
+  group('link', () {
+    late ServerSocket server;
+    final secret = Uint8List.fromList(utf8.encode('one secret'));
+    setUp(() async {
+      server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    });
+    tearDown(() => server.close());
+
+    Future<(List<Object>, SecureLink)> listen() async {
+      final got = <Object>[];
+      final link = SecureLink(
+        await server.first,
+        secret,
+        server: true,
+        onMessage: got.add,
+        onClosed: () => got.add('closed'),
+      );
+      return (got, link);
+    }
+
+    test('refuses a wrong secret', () async {
+      final waiting = listen();
+      var closed = false;
+      final client = SecureLink(
+        await Socket.connect(server.address, server.port),
+        Uint8List.fromList(utf8.encode('another one')),
+        server: false,
+        onMessage: (_) => fail('opened'),
+        onClosed: () => closed = true,
+      )..send({'do': 'play'});
+      final (got, _) = await waiting;
+      await until(() => got.isNotEmpty && closed);
+      expect(got, ['closed']);
+      expect(client.closed, isTrue);
+    });
+
+    test('refuses a recording of an earlier connection', () async {
+      // A server that only records what a real client says.
+      final recorder = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final recorded = <int>[];
+      recorder.listen((s) {
+        s
+          ..add(Uint8List(32))
+          ..listen(recorded.addAll);
+      });
+      final client = SecureLink(
+        await Socket.connect(recorder.address, recorder.port),
+        secret,
+        server: false,
+        onMessage: (_) {},
+        onClosed: () {},
+      )..send({'do': 'play'});
+      await until(() => recorded.length > 60);
+      client.close();
+      await recorder.close();
+      expect(latin1.decode(recorded), isNot(contains('play')));
+
+      final waiting = listen();
+      final s = await Socket.connect(server.address, server.port);
+      s
+        ..listen((_) {}, onError: (_) {})
+        ..add(recorded);
+      s.done.ignore();
+      final (got, _) = await waiting;
+      await until(() => got.isNotEmpty);
+      expect(got, ['closed']);
+      s.destroy();
+    });
+
+    test('hangs up on someone who announces a huge message', () async {
+      final waiting = listen();
+      final s = await Socket.connect(server.address, server.port);
+      s
+        ..listen((_) {}, onError: (_) {})
+        ..add(Uint8List(32))
+        ..add([0x7f, 0xff, 0xff, 0xff]);
+      s.done.ignore();
+      final (got, _) = await waiting;
+      await until(() => got.isNotEmpty);
+      expect(got, ['closed']);
+      s.destroy();
+    });
+  });
+
+  test('the encryption gives the result of RFC 8439, 2.8.2', () {
+    // The tag is another than there, as nothing is sent along unencrypted. It is
+    // what OpenSSL makes of the same.
+    final key = Uint8List.fromList([for (var i = 0x80; i < 0xa0; i++) i]);
+    final nonce = hex('070000004041424344454647');
+    final text = Uint8List.fromList(
+      ascii.encode(
+        'Ladies and Gentlemen of the class of \'99: If I could offer you '
+        'only one tip for the future, sunscreen would be it.',
+      ),
+    );
+    final sealed = seal(key, nonce, text);
+    expect(sealed.length, text.length + 16);
+    expect(sealed.sublist(0, 16), hex('d31a8d34648e60db7b86afbc53ef7ec2'));
+    expect(
+      sealed.sublist(text.length),
+      hex('6a23a4681fd59456aea1d29f82477216'),
+    );
+    expect(unseal(key, nonce, sealed), text);
+    for (final i in [0, text.length, sealed.length - 1]) {
+      final changed = Uint8List.fromList(sealed)..[i] ^= 1;
+      expect(unseal(key, nonce, changed), isNull);
+    }
+    expect(unseal(key, nonce, Uint8List(5)), isNull);
+  });
+
+  group('secret', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('secret'));
+    tearDown(() => dir.deleteSync(recursive: true));
+    File file(String name) => File('${dir.path}/Config/$name.txt');
+
+    test('is made once, and is in the music folder', () {
+      final a = RemoteSecret()..open(dir.path);
+      expect(a.value, isNull);
+      a.ensure();
+      expect(a.value!.length, 32);
+      expect(file('remote-secret').readAsStringSync().trim(), a.value);
+      final b = RemoteSecret()
+        ..open(dir.path)
+        ..ensure();
+      expect(b.value, a.value);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('devices that each made one agree after a sync', () {
+      final values = <String?>[];
+      const one = 'aaaaaaaaaaaaaaaaaaaa', two = 'bbbbbbbbbbbbbbbbbbbb';
+      for (final (mine, theirs) in [(one, two), (two, one)]) {
+        file('x').parent.createSync();
+        file('remote-secret').writeAsStringSync(mine);
+        final conflict = file('remote-secret.sync-conflict-20260101-1-ABC')
+          ..writeAsStringSync(theirs);
+        final s = RemoteSecret()..open(dir.path);
+        values.add(s.value);
+        expect(conflict.existsSync(), isFalse);
+        expect(file('remote-secret').readAsStringSync().trim(), s.value);
+        s.dispose();
+      }
+      expect(values, [one, one]);
+    });
+
+    test('has to be long enough', () {
+      file('x').parent.createSync();
+      file('remote-secret').writeAsStringSync('1234\n');
+      final s = RemoteSecret()..open(dir.path);
+      expect(s.value, isNull);
+      s.ensure(); // Not for us to replace what the user wrote.
+      expect(file('remote-secret').readAsStringSync(), '1234\n');
+      s.dispose();
+    });
+  });
+}

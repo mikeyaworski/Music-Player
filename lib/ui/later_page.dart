@@ -69,7 +69,7 @@ class _LaterPageState extends State<LaterPage> {
   void _play(Song song) {
     final app = AppScope.of(context), songs = app.library.songs;
     final at = songs.indexWhere((s) => s.path == song.path);
-    if (at >= 0) app.player.playFrom(songs, at);
+    if (at >= 0) app.controls.playFrom(songs, at);
   }
 
   static const _have = Color(0xFF5FD38A);

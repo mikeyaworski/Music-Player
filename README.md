@@ -63,6 +63,19 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   and the loudness measurements in a ZIP, and bring them back. Songs, the queue
   and the volume aren't in it. Importing never deletes a playlist; for one that
   differs you choose between merging and replacing.
+- **Control other devices**: turn this on in Settings on each of your devices, and
+  those on the same Wi-Fi find each other. The button with the devices, next to the
+  volume or on a phone in the player at the bottom, chooses the one to control. The
+  player and the queue then show what that one plays, and songs you play or queue are
+  played there. It needs to have the songs too, at the same place in its music
+  folder. The app has to be open there, and a phone that isn't playing can't be
+  found once its screen is off.
+  Only devices with the same secret find each other. The first one makes it, in
+  `Config/remote-secret.txt` in the music folder, so devices that sync that folder
+  share it; for others, copy it in Settings and enter it there. Whoever can read
+  that file can control your players while on your network. The secret is
+  never sent, and all that is sent is encrypted. Nothing goes over the internet.
+  Windows may ask whether to allow the app on your network, which it needs.
 - **Normalization** measures each song once (EBU R128) and adjusts its volume
   while playing. Music files are never changed.
 - **Skipping silence**: the same measurement finds silence of a second or more at
@@ -154,6 +167,9 @@ first time; allow it under System Settings > Privacy & Security.
 - `lib/core` – tags, library, playlists, queue, loudness, importer, Spotify playlists
 - `lib/engine` – playback: libmpv on Windows, Media3 on Android,
   AVAudioEngine on macOS
+- `lib/controls.dart` – what the screens control: the player here or on another device
+- `lib/remote.dart` – devices controlling each other; `lib/core/nearby.dart` finds
+  them and `lib/core/secure_link.dart` encrypts
 - `lib/ui` – screens
 - `windows/runner/media_controls.cpp` – media keys, folder dialogs
 - `macos/Runner` – Mac playback, media keys, folder access

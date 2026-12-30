@@ -51,6 +51,22 @@ void claimMediaKeys(bool claim) {
 void showIcon(String color) =>
     _system.invokeMethod<void>('showIcon', color).ignore();
 
+/// What the user knows this device by.
+Future<String> deviceName() async {
+  if (Platform.isAndroid) {
+    return await _system.invokeMethod<String>('deviceName') ?? 'Phone';
+  }
+  return Platform.localHostname.replaceFirst(RegExp(r'\.local$'), '');
+}
+
+/// Android drops what is sent to all devices on the network, to save power,
+/// unless an app asks for it.
+void hearBroadcasts(bool on) {
+  if (Platform.isAndroid) {
+    _system.invokeMethod<void>('hearBroadcasts', on).ignore();
+  }
+}
+
 /// Whether the system has a file manager to open folders in.
 bool get canShowFolders => !Platform.isAndroid;
 

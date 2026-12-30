@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_model.dart';
 import 'car.dart';
 import 'core/shortcuts.dart';
+import 'platform.dart' as platform;
 import 'ui/home.dart';
 import 'ui/theme.dart';
 import 'ui/welcome.dart';
@@ -50,6 +51,8 @@ class _MusicAppState extends State<MusicApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      app.remote.secret.reload();
+      app.remote.setVisible(true);
       // Playlists may have been synced while the app was in the background.
       app.playlists.reload();
       app.later.reload();
@@ -57,6 +60,8 @@ class _MusicAppState extends State<MusicApp> with WidgetsBindingObserver {
     } else if (state != AppLifecycleState.inactive) {
       app.player.save();
       app.playlists.flush();
+      // Only a phone's screen has to do without it.
+      if (platform.isPhone) app.remote.setVisible(false);
     }
   }
 

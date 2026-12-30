@@ -347,7 +347,7 @@ class _SongListState extends State<SongList> {
       case _ when songs.isEmpty:
         app.say('Not on this device');
       case ShortcutAction.playNext:
-        app.player.playNext(songs);
+        app.controls.playNext(songs);
       case ShortcutAction.addToQueue:
         _queue(rows);
       case ShortcutAction.addToPlaylist:
@@ -399,7 +399,7 @@ class _SongListState extends State<SongList> {
         if (r.song != null) r.song!,
     ];
     final at = widget.rows.take(i).where((r) => r.song != null).length;
-    AppScope.of(context).player.playFrom(songs, at);
+    AppScope.of(context).controls.playFrom(songs, at);
   }
 
   /// What an action on [row] applies to: the selection, if it is part of it.
@@ -440,7 +440,7 @@ class _SongListState extends State<SongList> {
   }
 
   void _queue(List<SongRow> rows) {
-    AppScope.of(context).player.addToQueue(_songs(rows));
+    AppScope.of(context).controls.addToQueue(_songs(rows));
     _done();
   }
 
@@ -476,9 +476,9 @@ class _SongListState extends State<SongList> {
       else
         Expanded(
           child: ListenableBuilder(
-            listenable: app.player,
+            listenable: app.controls,
             builder: (context, _) {
-              final playing = app.player.queue.current;
+              final playing = app.controls.queue.current;
               return LayoutBuilder(
                 builder: (context, size) {
                   final wide = size.maxWidth >= 640;
@@ -604,7 +604,7 @@ class _SongListState extends State<SongList> {
     bool dates,
     String? current,
   ) {
-    final row = widget.rows[i], player = AppScope.of(context).player;
+    final row = widget.rows[i], player = AppScope.of(context).controls;
     final isCurrent = row.song != null && row.song!.path == current;
     final child = _Row(
       key: ValueKey(i),

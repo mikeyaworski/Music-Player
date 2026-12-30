@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
@@ -32,6 +33,11 @@ object Storage {
                 }
                 "showIcon" -> {
                     LauncherIcon.color = call.arguments as String
+                    result.success(null)
+                }
+                "deviceName" -> result.success(deviceName(context))
+                "hearBroadcasts" -> {
+                    hearBroadcasts(context, call.arguments as Boolean)
                     result.success(null)
                 }
                 "storageRoots" -> result.success(roots(context))
@@ -74,6 +80,21 @@ object Storage {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun deviceName(context: Context): String =
+        Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
+            ?: Build.MODEL
+
+    private var hearing: WifiManager.MulticastLock? = null
+
+    private fun hearBroadcasts(context: Context, on: Boolean) {
+        hearing?.release()
+        hearing = if (!on) null else {
+            context.applicationContext.getSystemService(WifiManager::class.java)
+                ?.createMulticastLock("devices")
+                ?.apply { acquire() }
         }
     }
 

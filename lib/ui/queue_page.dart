@@ -11,7 +11,7 @@ class QueuePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context), player = app.player;
+    final app = AppScope.of(context), player = app.controls;
     return ListenableBuilder(
       listenable: Listenable.merge([player, app.library]),
       builder: (context, _) {
@@ -111,7 +111,9 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final song = AppScope.of(context).library.find(path);
+    final app = AppScope.of(context), song = app.library.find(path);
+    // Whether another device has the song is for that one to say.
+    final here = song != null || app.controls.elsewhere;
     return Padding(
       padding: _margin,
       child: Material(
@@ -119,14 +121,14 @@ class _Tile extends StatelessWidget {
         child: ListTile(
           dense: true,
           selected: current,
-          enabled: song != null,
+          enabled: here,
           title: Text(
             song?.title ?? baseTitle(path),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: Text(
-            song?.subtitle ?? 'Not on this device',
+            song?.subtitle ?? (here ? '' : 'Not on this device'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -136,7 +138,7 @@ class _Tile extends StatelessWidget {
               ? null
               : IconButton(
                   tooltip: 'Play ${song?.title ?? baseTitle(path)}',
-                  onPressed: song == null ? null : onPlay,
+                  onPressed: here ? onPlay : null,
                   icon: const Icon(Icons.play_arrow_rounded, size: 22),
                 ),
           contentPadding: rowPadding.copyWith(right: 8),

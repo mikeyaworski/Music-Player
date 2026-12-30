@@ -829,12 +829,12 @@ class _HomeState extends State<Home> {
       items: [
         PopupMenuItem(
           enabled: songs.isNotEmpty,
-          value: () => _app.player.playAll(songs),
+          value: () => _app.controls.playAll(songs),
           child: const Text('Play'),
         ),
         PopupMenuItem(
           enabled: songs.isNotEmpty,
-          value: () => _app.player.addToQueue(songs),
+          value: () => _app.controls.addToQueue(songs),
           child: const Text('Add to queue'),
         ),
         PopupMenuItem(
@@ -1029,7 +1029,7 @@ class _HomeState extends State<Home> {
                   tooltip: 'Play all',
                   onPressed: songs.isEmpty
                       ? null
-                      : () => app.player.playAll(songs),
+                      : () => app.controls.playAll(songs),
                 ),
                 const SizedBox(width: 8),
                 IconButton(
@@ -1037,7 +1037,7 @@ class _HomeState extends State<Home> {
                   iconSize: 26,
                   onPressed: songs.isEmpty
                       ? null
-                      : () => app.player.shuffleAll(songs),
+                      : () => app.controls.shuffleAll(songs),
                   icon: const Icon(Icons.shuffle_rounded),
                 ),
                 if (playlist != null)
@@ -1255,7 +1255,7 @@ class _HomeState extends State<Home> {
     itemBuilder: (_) => [
       PopupMenuItem(
         enabled: songs.isNotEmpty,
-        value: () => app.player.addToQueue(songs),
+        value: () => app.controls.addToQueue(songs),
         child: const Text('Add playlist to queue'),
       ),
       PopupMenuItem(

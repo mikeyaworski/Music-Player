@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
+import '../controls.dart';
 import '../core/play_queue.dart';
 import '../core/song.dart';
 import '../platform.dart' as platform;
-import '../player.dart';
+import 'devices.dart';
 import 'dialogs.dart';
 import 'drag_item.dart';
 import 'like_button.dart';
@@ -20,14 +21,23 @@ class PlayerBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context), player = app.player;
+    final app = AppScope.of(context), player = app.controls;
     return ListenableBuilder(
-      listenable: Listenable.merge([player, app.library]),
+      listenable: Listenable.merge([player, app.library, app.remote]),
       builder: (context, _) {
-        if (player.current == null && player.queue.queued.isEmpty) {
+        // With other devices around it has the button to choose one.
+        if (player.current == null &&
+            player.queue.queued.isEmpty &&
+            app.remote.target == null &&
+            app.remote.devices.isEmpty) {
           return const SizedBox.shrink();
         }
-        return wide ? _wide(context, app) : _narrow(context, app);
+        return wide
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [_wide(context, app), const DeviceLine()],
+              )
+            : _narrow(context, app);
       },
     );
   }
@@ -36,12 +46,12 @@ class PlayerBar extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
     child: Row(
       children: [
-        Expanded(flex: 3, child: _Title(app.player, onSearch: onSearch)),
+        Expanded(flex: 3, child: _Title(app.controls, onSearch: onSearch)),
         Expanded(
           flex: 5,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: [_Buttons(app.player), _SeekBar(app.player)],
+            children: [_Buttons(app.controls), _SeekBar(app.controls)],
           ),
         ),
         Expanded(
@@ -49,47 +59,26 @@ class PlayerBar extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerRight,
             child: SizedBox(
-              width: 200,
-              child: ValueListenableBuilder(
-                valueListenable: app.volume,
-                builder: (_, volume, _) => Row(
-                  children: [
-                    IconButton(
-                      tooltip: volume == 0 ? 'Unmute' : 'Mute',
+              width: app.remote.on ? 240 : 200,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (app.remote.on) const DevicesButton(),
+                  Expanded(child: _Volume(app)),
+                  // Keeps its place, so that the slider stays put.
+                  Visibility(
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    visible: !app.controls.playing && !_isEmpty(app.controls),
+                    child: IconButton(
+                      tooltip: 'Clear player',
                       iconSize: 20,
-                      onPressed: app.toggleMute,
-                      icon: Icon(
-                        volume == 0
-                            ? Icons.volume_off_rounded
-                            : volume < 50
-                            ? Icons.volume_down_rounded
-                            : Icons.volume_up_rounded,
-                      ),
+                      onPressed: app.clearPlayer,
+                      icon: const Icon(Icons.close_rounded),
                     ),
-                    Expanded(
-                      child: ThinSlider(
-                        value: volume,
-                        max: 100,
-                        onChanged: app.setVolume,
-                        onChangeEnd: (v) => app.setVolume(v, done: true),
-                        semantic: (v) => 'Volume ${v.round()}%',
-                      ),
-                    ),
-                    // Keeps its place, so that the slider stays put.
-                    Visibility(
-                      maintainSize: true,
-                      maintainAnimation: true,
-                      maintainState: true,
-                      visible: !app.player.playing,
-                      child: IconButton(
-                        tooltip: 'Clear player',
-                        iconSize: 20,
-                        onPressed: app.clearPlayer,
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -98,82 +87,95 @@ class PlayerBar extends StatelessWidget {
     ),
   );
 
+  static bool _isEmpty(Controls c) => !c.hasSong && c.queue.queued.isEmpty;
+
   /// A floating card on phones; tapping it opens the full controls, and
   /// swiping it down while paused clears the player.
   Widget _narrow(BuildContext context, AppModel app) => Dismissible(
     key: const ValueKey('player'),
-    direction: app.player.playing
+    direction: app.controls.playing || _isEmpty(app.controls)
         ? DismissDirection.none
         : DismissDirection.down,
     resizeDuration: null,
-    onDismissed: (_) => app.clearPlayer(),
+    // It may have to stay, for the button with the devices.
+    confirmDismiss: (_) async {
+      app.clearPlayer();
+      return false;
+    },
     // The key keeps the button's ripple going when the direction changes.
     child: KeyedSubtree(
-      key: GlobalObjectKey(app.player),
-      child: _card(context, app.player),
+      key: GlobalObjectKey(app.controls),
+      child: _card(context, app.controls),
     ),
   );
 
-  Widget _card(BuildContext context, PlayerController player) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-    child: Material(
-      color: Grays.raised,
-      borderRadius: panelRadius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        onTap: () => _expand(context, player),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-              child: Row(
-                children: [
-                  Expanded(child: _Title(player)),
-                  IconButton(
-                    tooltip: player.playing ? 'Pause' : 'Play',
-                    iconSize: 30,
-                    color: Colors.white,
-                    onPressed: player.toggle,
-                    icon: Icon(
-                      player.playing
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
+  Widget _card(BuildContext context, Controls player) {
+    final remote = AppScope.of(context).remote;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+      child: Material(
+        color: Grays.raised,
+        borderRadius: panelRadius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: () => _expand(context, player),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const DeviceLine(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                child: Row(
+                  children: [
+                    Expanded(child: _Title(player)),
+                    // While another is controlled, the line above does the same.
+                    if (remote.target == null && remote.devices.isNotEmpty)
+                      const DevicesButton(size: 22),
+                    IconButton(
+                      tooltip: player.playing ? 'Pause' : 'Play',
+                      iconSize: 30,
+                      color: Colors.white,
+                      onPressed: player.toggle,
+                      icon: Icon(
+                        player.playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Next',
-                    iconSize: 28,
-                    onPressed: player.next,
-                    icon: const Icon(Icons.skip_next_rounded),
-                  ),
-                ],
+                    IconButton(
+                      tooltip: 'Next',
+                      iconSize: 28,
+                      onPressed: player.next,
+                      icon: const Icon(Icons.skip_next_rounded),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            ValueListenableBuilder(
-              valueListenable: player.position,
-              builder: (_, ms, _) => LinearProgressIndicator(
-                minHeight: 2,
-                backgroundColor: Colors.transparent,
-                value: player.durationMs == 0
-                    ? 0
-                    : (ms / player.durationMs).clamp(0.0, 1.0),
+              ValueListenableBuilder(
+                valueListenable: player.position,
+                builder: (_, ms, _) => LinearProgressIndicator(
+                  minHeight: 2,
+                  backgroundColor: Colors.transparent,
+                  value: player.durationMs == 0
+                      ? 0
+                      : (ms / player.durationMs).clamp(0.0, 1.0),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  void _expand(BuildContext context, PlayerController player) =>
+  void _expand(BuildContext context, Controls player) =>
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
         builder: (_) => ListenableBuilder(
-          listenable: player,
+          listenable: Listenable.merge([player, AppScope.of(context).remote]),
           builder: (context, _) => SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -199,6 +201,16 @@ class PlayerBar extends StatelessWidget {
                   _SeekBar(player, touch: true),
                   const SizedBox(height: 12),
                   _Buttons(player, large: true),
+                  if (AppScope.of(context).remote.on) ...[
+                    const SizedBox(height: 12),
+                    // A phone has buttons for its own volume.
+                    if (player.elsewhere && player.volumeElsewhere != null)
+                      _Volume(AppScope.of(context), touch: true),
+                    if (player.elsewhere)
+                      const DeviceLine()
+                    else
+                      const DevicesButton(size: 26),
+                  ],
                 ],
               ),
             ),
@@ -207,8 +219,50 @@ class PlayerBar extends StatelessWidget {
       );
 }
 
+/// The volume of the device that is controlled, if it has one to set.
+class _Volume extends StatelessWidget {
+  final AppModel app;
+  final bool touch;
+  const _Volume(this.app, {this.touch = false});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([app.volume, app.controls]),
+    builder: (_, _) {
+      final volume = app.shownVolume;
+      if (volume == null) return const SizedBox.shrink();
+      return Row(
+        children: [
+          IconButton(
+            tooltip: volume == 0 ? 'Unmute' : 'Mute',
+            iconSize: 20,
+            onPressed: app.toggleMute,
+            icon: Icon(
+              volume == 0
+                  ? Icons.volume_off_rounded
+                  : volume < 50
+                  ? Icons.volume_down_rounded
+                  : Icons.volume_up_rounded,
+            ),
+          ),
+          Expanded(
+            child: ThinSlider(
+              value: volume,
+              max: 100,
+              alwaysShowThumb: touch,
+              onChanged: app.setVolume,
+              onChangeEnd: (v) => app.setVolume(v, done: true),
+              semantic: (v) => 'Volume ${v.round()}%',
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 class _Title extends StatelessWidget {
-  final PlayerController player;
+  final Controls player;
   final bool large;
 
   /// Left out where a tap on the artist should do the same as next to it.
@@ -238,7 +292,8 @@ class _Title extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          song?.title ?? 'Queue ready',
+          song?.title ??
+              (player.queue.queued.isEmpty ? 'Nothing playing' : 'Queue ready'),
           maxLines: large ? 3 : 1,
           textAlign: large ? TextAlign.center : null,
           overflow: TextOverflow.ellipsis,
@@ -294,7 +349,7 @@ class _Title extends StatelessWidget {
 }
 
 class _Buttons extends StatelessWidget {
-  final PlayerController player;
+  final Controls player;
   final bool large;
   const _Buttons(this.player, {this.large = false});
 
@@ -394,7 +449,7 @@ class _Mode extends StatelessWidget {
 }
 
 class _SeekBar extends StatefulWidget {
-  final PlayerController player;
+  final Controls player;
   final bool touch;
   const _SeekBar(this.player, {this.touch = false});
   @override

@@ -169,11 +169,11 @@ List<PopupMenuEntry<VoidCallback>> songActions(
   final app = AppScope.of(context);
   return [
     PopupMenuItem(
-      value: () => app.player.playNext(songs),
+      value: () => app.controls.playNext(songs),
       child: const Text('Play next'),
     ),
     PopupMenuItem(
-      value: () => app.player.addToQueue(songs),
+      value: () => app.controls.addToQueue(songs),
       child: const Text('Add to queue'),
     ),
     PopupMenuItem(

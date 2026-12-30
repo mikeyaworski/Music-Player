@@ -11,15 +11,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:music_player/app_model.dart';
+import 'package:music_player/controls.dart';
 import 'package:music_player/core/library.dart';
 import 'package:music_player/core/loudness.dart';
+import 'package:music_player/core/nearby.dart';
 import 'package:music_player/core/playlists.dart';
+import 'package:music_player/core/remote_secret.dart';
 import 'package:music_player/core/song.dart';
 import 'package:music_player/core/updater.dart';
 import 'package:music_player/engine/audio_engine.dart';
 import 'package:music_player/main.dart';
 import 'package:music_player/platform.dart' as platform;
 import 'package:music_player/player.dart';
+import 'package:music_player/remote.dart';
 import 'package:music_player/ui/player_bar.dart';
 import 'package:music_player/ui/song_list.dart';
 import 'package:music_player/ui/theme.dart';
@@ -199,6 +203,120 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     expect(app.player.playing, isFalse);
     await finish(t);
+  });
+
+  testWidgets('controls another device', (t) async {
+    await start(t);
+    // Another device, with other songs, that tells this one that it is there.
+    final there = Directory.systemTemp.createTempSync('there');
+    final root = there.path.replaceAll('\\', '/');
+    for (final name in ['Two', 'Three', 'Far away']) {
+      File('test/fixtures/untagged_cbr.mp3').copySync('$root/$name.mp3');
+    }
+    final library = Library('$root/.data')..open(root);
+    await t.runAsync(library.refresh);
+    final player = PlayerController(FakeEngine(), library, '$root/.data');
+    final volume = ValueNotifier<double>(60);
+    final remote =
+        Remote(
+            Controls(player, library),
+            secret: RemoteSecret()..open(root),
+            volume: volume,
+            setVolume: (v) => volume.value = v,
+            toggleMute: () => volume.value = 0,
+            listenPort: 47322,
+            sendTo: [(InternetAddress.loopbackIPv4, Nearby.port)],
+          )
+          ..id = 'there'
+          ..name = 'Living room';
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; !done(); i++) {
+        if (i == 500) fail('It took too long');
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      await t.pumpAndSettle();
+    }
+
+    app.remote.secret.open(dir.path.replaceAll('\\', '/'));
+    expect(find.byTooltip('Devices'), findsNothing);
+    await t.tap(find.byTooltip('Library and settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Settings…'));
+    await t.pumpAndSettle();
+    final toggle = find.text('Control other devices');
+    await t.ensureVisible(toggle);
+    await t.runAsync(() async {
+      await t.tap(toggle);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await t.pumpAndSettle();
+    expect(app.remote.on, isTrue);
+    await t.ensureVisible(find.byTooltip('Copy the secret'));
+    await t.pumpAndSettle();
+    await shot(t, 'remote_settings');
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+
+    await t.runAsync(() async {
+      player.playFrom([
+        library.find('Far away.mp3')!,
+        library.find('Two.mp3')!,
+      ], 0);
+      remote.secret.set(app.remote.secret.value!);
+      remote.setOn(true);
+    });
+    await until(() => app.remote.devices.isNotEmpty);
+    // There is a button for it, though nothing plays here.
+    await shot(t, 'remote_found');
+    await t.tap(find.byTooltip('Devices'));
+    await t.pumpAndSettle();
+    await shot(t, 'remote_devices');
+    await t.runAsync(() => t.tap(find.text('Living room')));
+    await until(() => app.remote.connected);
+    expect(find.text('Controlling Living room'), findsOneWidget);
+    expect(find.text('Far away'), findsOneWidget); // Not a song that is here.
+    await shot(t, 'remote_controlling');
+
+    await t.runAsync(() => t.tap(find.byTooltip('Pause').last));
+    await until(() => !player.playing && !app.controls.playing);
+    await play(t, 'Three');
+    await until(() => player.current!.path == 'Three.mp3');
+    expect(app.player.hasSong, isFalse);
+    await t.runAsync(() => t.tap(find.byTooltip('Mute')));
+    await until(() => volume.value == 0);
+    expect(app.volume.value, 100);
+
+    // The same on a phone.
+    t.view.physicalSize = const Size(390, 800);
+    await t.pumpAndSettle();
+    await shot(t, 'remote_phone');
+    await t.tap(
+      find.descendant(of: find.byType(PlayerBar), matching: find.text('Three')),
+    );
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Unmute'), findsOneWidget);
+    await shot(t, 'remote_phone_open');
+    await t.tap(find.text('Controlling Living room').last);
+    await t.pumpAndSettle();
+    await t.runAsync(() => t.tap(find.text('This device')));
+    await t.pumpAndSettle();
+    expect(app.controls.elsewhere, isFalse);
+    expect(find.text('Controlling Living room'), findsNothing);
+    await shot(t, 'remote_phone_back');
+
+    await t.runAsync(() async {
+      app.remote.dispose();
+      remote.dispose();
+      app.remote.secret.dispose();
+      remote.secret.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await finish(t);
+    player.save();
+    there.deleteSync(recursive: true);
   });
 
   testWidgets('clears the player, and can undo it', (t) async {
