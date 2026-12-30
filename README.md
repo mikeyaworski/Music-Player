@@ -54,7 +54,8 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   you choose. You can change the text there and search again. The list is kept in
   `Config/download-later.txt` in the music folder, so it syncs too.
 - **Keyboard**: the arrows, Page Up, Page Down, Home and End move through a list,
-  Shift selects along the way, and Enter plays. Shortcuts such as Ctrl+Up, which
+  Shift selects along the way, and Enter plays. When adding songs to playlists, the
+  arrows move through the playlists and Enter ticks one. Shortcuts such as Ctrl+Up, which
   moves songs up in a playlist for as long as it is held, can be changed under
   Settings > Keyboard shortcuts. Changes are kept in `Config/shortcuts.txt` in
   the music folder, so they sync too. On a Mac, Cmd takes the place of Ctrl.

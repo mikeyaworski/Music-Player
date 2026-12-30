@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
@@ -389,10 +390,17 @@ class _PlaylistsDialogState extends State<_PlaylistsDialog> {
   /// What was ticked or unticked, by playlist name. Saved with Done.
   final Map<String, bool> _changes = {};
   final _filter = TextEditingController();
+  final _scroll = ScrollController();
+
+  /// The row that Enter acts on, while the keyboard stays with the search box.
+  /// 0 is for a new playlist, and the ones that are shown come after it.
+  int? _marked;
+  final _markedKey = GlobalKey();
 
   @override
   void dispose() {
     _filter.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -408,41 +416,120 @@ class _PlaylistsDialogState extends State<_PlaylistsDialog> {
       setState(() {
         _changes[name] = true;
         _filter.clear();
+        _marked = null;
       });
     }
   }
 
-  Widget _tile(Playlist p) {
-    final songs = widget.songs, here = PlaylistStore.countIn(p, songs);
-    // Null, a dash, stands for some of the songs but not all.
-    final before = here == songs.length
+  List<Playlist> _shown() {
+    final search = PlaylistSearch(_filter.text);
+    return [
+      for (final p in AppScope.of(context).playlists.playlists)
+        if (p.matches(search)) p,
+    ];
+  }
+
+  void _searched() {
+    setState(() {
+      // The best guess, which is a new playlist if there is no such one. On a
+      // phone, Enter only puts the keyboard away.
+      _marked = _filter.text.trim().isEmpty || platform.isPhone
+          ? null
+          : _shown().isEmpty
+          ? 0
+          : 1;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _mark(int row) {
+    setState(() => _marked = row);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _markedKey.currentContext;
+      if (row == null || !row.mounted) return;
+      for (final policy in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ]) {
+        Scrollable.ensureVisible(row, alignmentPolicy: policy);
+      }
+    });
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    final keys = HardwareKeyboard.instance;
+    if (e is KeyUpEvent ||
+        _filter.value.isComposingRangeValid || // They choose a character then.
+        keys.isShiftPressed ||
+        keys.isControlPressed ||
+        keys.isAltPressed ||
+        keys.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final shown = _shown(), marked = _marked?.clamp(0, shown.length);
+    switch (e.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        _mark(marked == null ? 0 : (marked + 1).clamp(0, shown.length));
+      case LogicalKeyboardKey.arrowUp:
+        if (marked != null && marked > 0) _mark(marked - 1);
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+        // Holding it down doesn't tick and untick.
+        if (e is! KeyDownEvent || marked == null) break;
+        marked == 0 ? _create() : _toggle(shown[marked - 1]);
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Null, a dash, stands for some of the songs but not all.
+  bool? _before(Playlist p) {
+    final here = PlaylistStore.countIn(p, widget.songs);
+    return here == widget.songs.length
         ? true
         : here == 0
         ? false
         : null;
-    final now = _changes.containsKey(p.name) ? _changes[p.name] : before;
+  }
+
+  bool? _now(Playlist p) =>
+      _changes.containsKey(p.name) ? _changes[p.name] : _before(p);
+
+  void _set(Playlist p, bool? on) => setState(() {
+    if (on == _before(p)) {
+      _changes.remove(p.name);
+    } else {
+      _changes[p.name] = on!;
+    }
+  });
+
+  /// Goes through the same states as a click on the checkbox.
+  void _toggle(Playlist p) => _set(p, switch (_now(p)) {
+    false => true,
+    true => _before(p) == null ? null : false,
+    null => false,
+  });
+
+  Widget _tile(Playlist p, {required bool marked}) {
+    final songs = widget.songs, before = _before(p);
     return CheckboxListTile(
+      key: marked ? _markedKey : null,
+      tileColor: marked ? Grays.selected : null,
       controlAffinity: ListTileControlAffinity.leading,
       tristate: before == null,
-      value: now,
+      value: _now(p),
       title: Text(p.name),
       subtitle: Text(
         [
           before == null
-              ? 'Has $here of these ${songs.length} songs'
+              ? 'Has ${PlaylistStore.countIn(p, songs)} of these ${songs.length} songs'
               : count(p.entries.length),
           if (p.folder.isNotEmpty) p.folder,
         ].join(' · '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      onChanged: (on) => setState(() {
-        if (on == before) {
-          _changes.remove(p.name);
-        } else {
-          _changes[p.name] = on!;
-        }
-      }),
+      onChanged: (on) => _set(p, on),
     );
   }
 
@@ -459,21 +546,23 @@ class _PlaylistsDialogState extends State<_PlaylistsDialog> {
           builder: (_, _) {
             final search = PlaylistSearch(_filter.text);
             final all = playlists.playlists;
-            final shown = [
-              for (final p in all)
-                if (p.matches(search)) p,
-            ];
+            final shown = _shown(), marked = _marked?.clamp(0, shown.length);
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: FilterField(
-                    controller: _filter,
-                    hint: 'Search playlists',
-                    // On a phone the keyboard would cover the list.
-                    autofocus: !platform.isPhone,
-                    onChanged: () => setState(() {}),
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: _onKey,
+                    child: FilterField(
+                      controller: _filter,
+                      hint: 'Search playlists',
+                      // On a phone the keyboard would cover the list.
+                      autofocus: !platform.isPhone,
+                      onChanged: _searched,
+                    ),
                   ),
                 ),
                 Flexible(
@@ -481,23 +570,32 @@ class _PlaylistsDialogState extends State<_PlaylistsDialog> {
                   // change size with every letter.
                   child: SizedBox(
                     height: 56 + 72.0 * all.length.clamp(1, 6),
-                    child: ListView(
-                      children: [
-                        ListTile(
-                          leading: const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 8),
-                            child: Icon(Icons.add_rounded),
-                          ),
-                          title: const Text('New playlist'),
-                          onTap: _create,
+                    // A click on a row leaves the keyboard with the search.
+                    child: TextFieldTapRegion(
+                      child: SingleChildScrollView(
+                        controller: _scroll,
+                        child: Column(
+                          children: [
+                            ListTile(
+                              key: marked == 0 ? _markedKey : null,
+                              tileColor: marked == 0 ? Grays.selected : null,
+                              leading: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 8),
+                                child: Icon(Icons.add_rounded),
+                              ),
+                              title: const Text('New playlist'),
+                              onTap: _create,
+                            ),
+                            for (final (i, p) in shown.indexed)
+                              _tile(p, marked: marked == i + 1),
+                            if (shown.isEmpty && !search.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.all(24),
+                                child: Text('No playlists match your search.'),
+                              ),
+                          ],
                         ),
-                        for (final p in shown) _tile(p),
-                        if (shown.isEmpty && !search.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text('No playlists match your search.'),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

@@ -503,6 +503,95 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('ticks playlists with the keyboard', (t) async {
+    await start(t);
+    for (var i = 1; i <= 12; i++) {
+      app.playlists.create('Zoo $i');
+    }
+    await t.pumpAndSettle();
+    await t.tap(find.text('Two'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add to playlist…'));
+    await t.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    Finder within(Type type) =>
+        find.descendant(of: dialog, matching: find.byType(type));
+    Finder tile(String name) => find.widgetWithText(CheckboxListTile, name);
+    bool? ticked(String name) => t.widget<CheckboxListTile>(tile(name)).value;
+    List<String> marked() => [
+      for (final e in within(ListTile).evaluate())
+        if ((e.widget as ListTile).tileColor != null)
+          ((e.widget as ListTile).title! as Text).data!,
+    ];
+    Future<void> press(LogicalKeyboardKey key) async {
+      await t.sendKeyEvent(key);
+      await t.pumpAndSettle();
+    }
+
+    const down = LogicalKeyboardKey.arrowDown, up = LogicalKeyboardKey.arrowUp;
+    const enter = LogicalKeyboardKey.enter;
+    Future<void> search(String text) async {
+      await t.enterText(within(TextField), text);
+      await t.pumpAndSettle();
+    }
+
+    // Nothing is chosen for the user before they search.
+    expect(marked(), isEmpty);
+    await press(enter);
+    await press(down);
+    expect(marked(), ['New playlist']);
+    await press(up);
+    expect(marked(), ['New playlist']);
+
+    await search('o');
+    expect(marked(), ['Morning']);
+    await press(down);
+    expect(marked(), ['Road trip']);
+    await press(enter);
+    expect(ticked('Road trip'), true);
+    await press(enter);
+    expect(ticked('Road trip'), false);
+    await press(enter);
+    await shot(t, 'playlists_keyboard');
+
+    // The row is scrolled to, and the end is the end.
+    for (var i = 0; i < 20; i++) {
+      await press(down);
+    }
+    final last = marked().single;
+    final list = t.getRect(within(SingleChildScrollView).last);
+    final row = t.getRect(tile(last));
+    expect(row.bottom, lessThanOrEqualTo(list.bottom + 0.1));
+    expect(row.top, greaterThanOrEqualTo(list.top));
+    await press(enter);
+    expect(ticked(last), true);
+
+    // A click doesn't take the keyboard away.
+    await search('morn');
+    expect(marked(), ['Morning']);
+    await t.tap(tile('Morning'), kind: PointerDeviceKind.mouse);
+    await t.pumpAndSettle();
+    expect(ticked('Morning'), false);
+    await press(enter);
+    expect(ticked('Morning'), true);
+
+    // One that isn't there can be made.
+    await search('Fresh');
+    expect(marked(), ['New playlist']);
+    await press(enter);
+    await t.tap(find.text('Create'));
+    await t.pumpAndSettle();
+    expect(ticked('Fresh'), true);
+    expect(marked(), isEmpty);
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    expect(entries('Road trip'), ['One.mp3', 'Two.mp3']);
+    expect(entries(last), ['Two.mp3']);
+    expect(entries('Fresh'), ['Two.mp3']);
+    expect(entries('Morning'), contains('Two.mp3'));
+    await finish(t);
+  });
+
   testWidgets('asks before updating', (t) async {
     await start(t);
     expect(find.text('Update available'), findsNothing);
