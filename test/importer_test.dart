@@ -90,6 +90,33 @@ void main() {
         expect(VideoTags.cleanTitle(from), to);
       }
     });
+    test('have no quotes around the song', () {
+      for (final (from, artist, title) in [
+        ('A - "Song"', 'A', 'Song'),
+        ('A - “Song” (Official Video)', 'A', 'Song'),
+        ('A - «Song» (Live)', 'A', 'Song (Live)'),
+        ('A - "Song" (from "The Film")', 'A', 'Song (from The Film)'),
+        ('"A - Song"', 'A', 'Song'),
+        ("A - 'Song' [Official Audio]", 'A', 'Song'),
+        ('A - ‘Song’ (Live)', 'A', 'Song (Live)'),
+        ("A - 'Don't Stop'", 'A', "Don't Stop"),
+        ('A - "1999"', 'A', '1999'),
+        // These aren't quotes around something, or not of the song.
+        ("A - Don't Stop", 'A', "Don't Stop"),
+        ("A - 'Til Mornin'", 'A', "'Til Mornin'"),
+        ("A - Rockin' 'Round", 'A', "Rockin' 'Round"),
+        ("A - '39", 'A', "'39"),
+        ('A - Song (12" Mix)', 'A', 'Song (12" Mix)'),
+        ('A - "Song" (12" Mix)', 'A', 'Song (12" Mix)'),
+        ('"Weird Al" Yankovic - Eat It', '"Weird Al" Yankovic', 'Eat It'),
+        ('""', '', '""'),
+      ]) {
+        final v = t({'title': from});
+        expect((v.artist, v.title), (artist, title), reason: from);
+      }
+      expect(t({'track': '"Heroes"', 'artist': 'A'}).title, 'Heroes');
+      expect(t({'title': 'A - "Song"'}).fileName, 'A - Song [dQw4w9WgXcQ].m4a');
+    });
     test('are valid file names everywhere', () {
       final v = t({'title': '..."What?": <a> \\ b* | c'});
       expect(v.fileName, isNot(matches(RegExp(r'[<>:"/\\|?*]'))));

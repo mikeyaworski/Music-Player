@@ -76,7 +76,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
 - **The importer** takes links to videos and playlists, several at a time if you like. It is there on
   Windows and macOS, and needs `yt-dlp` and `ffmpeg`: on Windows on the PATH, on a Mac
   for example from Homebrew, with `brew install yt-dlp ffmpeg`. Files are named
-  `Artist - Title [video id]`, and videos whose id is already in the library
+  `Artist - Title [video id]`, without quotes around the title, and videos whose id is already in the library
   are skipped.
 - **Spotify playlists** can be given to the importer too, by their link. They have
   to be public, but needn't be on your profile. Each song that isn't in your

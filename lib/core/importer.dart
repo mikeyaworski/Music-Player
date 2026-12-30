@@ -130,7 +130,13 @@ class VideoTags {
       // Most uploads that lack song details are named "Artist - Title".
       final split = RegExp(r'^(.+?)\s+[-–—]\s+(.+)$').firstMatch(title);
       if (split != null) {
-        if (artist.isEmpty) artist = split.group(1)!;
+        if (artist.isEmpty) {
+          artist = split.group(1)!;
+          // One quote is of a pair around all of it; two are the artist's own.
+          if (_quote.allMatches(artist).length == 1) {
+            artist = artist.replaceAll(_quote, '').trim();
+          }
+        }
         title = split.group(2)!;
       }
     }
@@ -144,7 +150,7 @@ class VideoTags {
     }
     return VideoTags._(
       text('id'),
-      title,
+      withoutQuotes(title),
       artist,
       text('album'),
       text('album_artists').isNotEmpty
@@ -204,6 +210,33 @@ class VideoTags {
       if (!RegExp(r'(?:^|[-–—|])$').hasMatch(cut)) t = cut;
     }
     return t.isEmpty ? s : t;
+  }
+
+  static final _quote = RegExp('["\u201c-\u201f\u00ab\u00bb\uff02]');
+  static final _quoted = RegExp(
+    '["\u201c-\u201f\u00ab\u00bb\uff02]([^"\u201c-\u201f\u00ab\u00bb\uff02]*)'
+    '["\u201c-\u201f\u00ab\u00bb\uff02]',
+  );
+
+  /// Single quotes around the whole name, apart from notes in brackets after
+  /// it. In "'Til Mornin'" they are apostrophes.
+  static final _singleQuoted = RegExp(
+    "^['\u2018](?!(?:til|till|cause|cuz|coz|bout|round|em|n|tis|twas|neath|"
+    "\\d\\ds?)(?![\\w]))(.*\\S)['\u2019](?=\$|\\s*[(\\[])",
+    caseSensitive: false,
+  );
+
+  /// The name of a song without quotes around it or a part of it. Apostrophes
+  /// stay, and so do the inches in "(12" Mix)".
+  static String withoutQuotes(String title) {
+    final t = title
+        .replaceAllMapped(_quoted, (m) => m[1]!)
+        .replaceAll(RegExp('(?<![0-9])"|[\u201c-\u201f\u00ab\u00bb\uff02]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .replaceFirstMapped(_singleQuoted, (m) => m[1]!)
+        .trim();
+    return t.isEmpty ? title : t;
   }
 
   /// Without characters that Windows or Android don't allow in names.
