@@ -127,7 +127,8 @@ class Remote extends ChangeNotifier {
       name: name,
       linkPort: server.port,
       onChanged: _nearbyChanged,
-      announce: () => _visible || _here.playing || _guests.isNotEmpty,
+      announce: () =>
+          _visible || _here.playing || _guests.isNotEmpty || _target != null,
       listenPort: listenPort,
       sendTo: sendTo,
     )..start();
@@ -368,6 +369,7 @@ class Remote extends ChangeNotifier {
     _target = device;
     _redial?.cancel();
     _dialing = connected = false;
+    _waiting = null;
     final old = _link;
     _link = null;
     old?.close();
@@ -384,6 +386,16 @@ class Remote extends ChangeNotifier {
     );
     notifyListeners();
     if (device != null) _dial();
+  }
+
+  ({void Function() action, DateTime since})? _waiting;
+
+  /// Does [action] now, or as soon as the connection is back. A phone may have
+  /// slept when a button on its lock screen is pressed.
+  void whenConnected(void Function() action) {
+    if (_target == null || connected) return action();
+    _waiting = (action: action, since: DateTime.now());
+    _dial();
   }
 
   void _nearbyChanged() {
@@ -450,6 +462,13 @@ class Remote extends ChangeNotifier {
         if (!connected) {
           connected = true;
           notifyListeners();
+          final waiting = _waiting;
+          _waiting = null;
+          // Later than this nobody expects it any more.
+          if (waiting != null &&
+              DateTime.now().difference(waiting.since).inSeconds < 10) {
+            waiting.action();
+          }
         }
       }
       if (m['positionMs'] case final int ms) controls.showPosition(ms);

@@ -21,6 +21,7 @@ class App : Application() {
         val messenger = it.dartExecutor.binaryMessenger
         Playback.attach(messenger)
         CarLibrary.attach(messenger)
+        Elsewhere.attach(this, messenger)
         Storage.attach(this, messenger)
         LoudnessMeter.attach(messenger)
     }

@@ -146,11 +146,12 @@ class Controls extends ChangeNotifier {
       });
     _playing = j['playing'] as bool;
     _durationMs = j['durationMs'] as int;
-    _position.value = j['positionMs'] as int;
     // Answers to earlier steps would make the slider jump while it is moved.
     if (!_volumeSet.isRunning || _volumeSet.elapsedMilliseconds > 400) {
       _volume = (j['volume'] as num?)?.toDouble();
     }
+    // Last, as it tells its own listeners, who look at the rest too.
+    _position.value = j['positionMs'] as int;
     notifyListeners();
   }
 

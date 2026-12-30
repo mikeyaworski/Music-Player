@@ -65,7 +65,19 @@ object Playback {
     }
 
     /** What the lock screen and headsets control. Next and previous go to Dart. */
-    val sessionPlayer: Player by lazy { SessionPlayer(exo) }
+    private val herePlayer: Player by lazy { SessionPlayer(exo) }
+
+    /** Whether they are for another device, which this phone controls. */
+    private var elsewhere = false
+    val sessionPlayer: Player get() = if (elsewhere) Elsewhere.player else herePlayer
+
+    fun showElsewhere(on: Boolean, playing: Boolean) {
+        if (on != elsewhere) {
+            elsewhere = on
+            CarLibrary.session?.player = sessionPlayer
+        }
+        if (on && playing) connectService()
+    }
 
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "music_player/player").also(::handleCalls)
@@ -277,27 +289,20 @@ object Playback {
                 .build()
         }
 
-        /** A choice made in the car is on its way to Dart, which then plays it. */
-        private var picking = false
+        private val picking = Picking()
 
         override fun handleSetMediaItems(
             mediaItems: List<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<*> {
-            val item = mediaItems.getOrNull(max(startIndex, 0))
-                ?: return Futures.immediateVoidFuture()
-            picking = true
-            CarLibrary.pick(item) { picking = false }
-            return Futures.immediateVoidFuture()
-        }
+        ): ListenableFuture<*> = picking.pick(mediaItems, startIndex)
 
         // These follow a choice right away, and would continue the old song.
         override fun handlePrepare(): ListenableFuture<*> =
-            if (picking) Futures.immediateVoidFuture() else super.handlePrepare()
+            if (picking.now) Futures.immediateVoidFuture() else super.handlePrepare()
 
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> =
-            if (picking && playWhenReady) {
+            if (picking.now && playWhenReady) {
                 Futures.immediateVoidFuture()
             } else {
                 super.handleSetPlayWhenReady(playWhenReady)
@@ -319,6 +324,20 @@ object Playback {
             }
             return Futures.immediateVoidFuture()
         }
+    }
+}
+
+/** A choice made in the car is on its way to Dart, which then plays it. */
+class Picking {
+    var now = false
+        private set
+
+    fun pick(items: List<MediaItem>, index: Int): ListenableFuture<*> {
+        items.getOrNull(max(index, 0))?.let {
+            now = true
+            CarLibrary.pick(it) { now = false }
+        }
+        return Futures.immediateVoidFuture()
     }
 }
 

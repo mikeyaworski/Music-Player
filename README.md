@@ -70,6 +70,9 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   played there. It needs to have the songs too, at the same place in its music
   folder. The app has to be open there, and a phone that isn't playing can't be
   found once its screen is off.
+  An Android phone also shows the other device's song on its lock screen and in the
+  notifications, with buttons that work. While it does, the phone's volume
+  buttons change the volume of that device, unless that is a phone too.
   Only devices with the same secret find each other. The first one makes it, in
   `Config/remote-secret.txt` in the music folder, so devices that sync that folder
   share it; for others, copy it in Settings and enter it there. Whoever can read
@@ -170,6 +173,7 @@ first time; allow it under System Settings > Privacy & Security.
 - `lib/controls.dart` – what the screens control: the player here or on another device
 - `lib/remote.dart` – devices controlling each other; `lib/core/nearby.dart` finds
   them and `lib/core/secure_link.dart` encrypts
+- `lib/lock_screen.dart` – shows another device's song on an Android lock screen
 - `lib/ui` – screens
 - `windows/runner/media_controls.cpp` – media keys, folder dialogs
 - `macos/Runner` – Mac playback, media keys, folder access
