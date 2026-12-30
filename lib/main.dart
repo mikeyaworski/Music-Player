@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'app_model.dart';
 import 'car.dart';
 import 'core/shortcuts.dart';
-import 'lock_screen.dart';
 import 'platform.dart' as platform;
+import 'system_controls.dart';
 import 'ui/home.dart';
 import 'ui/theme.dart';
 import 'ui/welcome.dart';
@@ -15,10 +15,8 @@ import 'ui/welcome.dart';
 Future<void> main() async {
   InstantBinding();
   final app = await AppModel.load();
-  if (Platform.isAndroid) {
-    CarBrowser(app).attach();
-    LockScreen(app.controls, app.remote).attach();
-  }
+  if (Platform.isAndroid) CarBrowser(app).attach();
+  SystemControls(app.controls, app.remote).attach();
   runApp(MusicApp(app: app));
 }
 

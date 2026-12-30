@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_player/core/library.dart';
 import 'package:music_player/core/play_queue.dart';
@@ -59,6 +60,46 @@ void main() {
       player.save(); // Cancels the pending save.
       engine.dispose();
       dir.deleteSync(recursive: true);
+    });
+
+    test('shows the song of another device in its place', () async {
+      const channel = MethodChannel('music_player/windows');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final titles = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'nowPlaying') {
+          titles.add((call.arguments as Map)['title']);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      Future<void> press(String button) => messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall('button', button)),
+        (_) {},
+      );
+      final pressed = <String>[];
+      engine.onElsewhere = (what, _) => pressed.add(what);
+
+      final song = {
+        'title': 'Far away',
+        'artist': 'Someone · Phone',
+        'album': '',
+        'playing': true,
+        'positionMs': 0,
+      };
+      engine.showElsewhere(song);
+      engine.showElsewhere({...song, 'positionMs': 5000}); // Nothing new.
+      await press('toggle');
+      await press('next');
+      expect(titles, ['Far away']);
+      expect(pressed, ['toggle', 'next']);
+
+      engine.showElsewhere(null);
+      await press('next');
+      expect(titles, ['Far away', '']);
+      expect(pressed.length, 2);
     });
 
     test('plays through a list, skipping what can\'t be played', () async {

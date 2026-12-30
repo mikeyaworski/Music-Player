@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_player/controls.dart';
 import 'package:music_player/core/library.dart';
@@ -9,9 +9,9 @@ import 'package:music_player/core/nearby.dart';
 import 'package:music_player/core/remote_secret.dart';
 import 'package:music_player/core/secure_link.dart';
 import 'package:music_player/engine/audio_engine.dart';
-import 'package:music_player/lock_screen.dart';
 import 'package:music_player/player.dart';
 import 'package:music_player/remote.dart';
+import 'package:music_player/system_controls.dart';
 
 class _Engine extends AudioEngine {
   @override
@@ -29,13 +29,16 @@ class _Engine extends AudioEngine {
   void seek(int ms) {}
   @override
   void setGain(double db) {}
+
+  final shown = <Map<String, Object?>?>[];
+  @override
+  void showElsewhere(Map<String, Object?>? song) => shown.add(song);
 }
 
 void main() {
-  final messenger =
-      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   const secret = 'a secret for this test';
   late Directory dir;
+  late _Engine engine;
   late PlayerController player;
   late Controls controls;
   late Remote remote;
@@ -43,8 +46,8 @@ void main() {
   late NearbyDevice device;
   SecureLink? link;
 
-  /// What the lock screen was told, and what the Mac was.
-  final shown = <Map<Object?, Object?>?>[];
+  /// What the system was told, and what the Mac was.
+  late List<Map<String, Object?>?> shown;
   final asked = <Object?>[];
 
   Map<String, dynamic> state({bool playing = true, int at = 5000}) => {
@@ -72,26 +75,18 @@ void main() {
     }
   }
 
-  Future<void> press(String what, [Object? value]) =>
-      messenger.handlePlatformMessage(
-        LockScreen.channel.name,
-        const StandardMethodCodec().encodeMethodCall(MethodCall(what, value)),
-        (_) {},
-      );
+  void press(String what, [Object? value]) => engine.onElsewhere(what, value);
 
   setUp(() async {
-    shown.clear();
+    engine = _Engine();
+    shown = engine.shown;
     asked.clear();
-    messenger.setMockMethodCallHandler(LockScreen.channel, (call) async {
-      shown.add(call.arguments as Map<Object?, Object?>?);
-      return null;
-    });
     dir = Directory.systemTemp.createTempSync('lock');
     final root = dir.path.replaceAll('\\', '/');
     File('test/fixtures/untagged_cbr.mp3').copySync('$root/Here.mp3');
     final library = Library('$root/.data')..open(root);
     await library.refresh();
-    player = PlayerController(_Engine(), library, '$root/.data');
+    player = PlayerController(engine, library, '$root/.data');
     controls = Controls(player, library);
     final free = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
     final port = free.port;
@@ -111,7 +106,7 @@ void main() {
           ..id = 'phone'
           ..name = 'Phone'
           ..setOn(true);
-    LockScreen(controls, remote).attach();
+    SystemControls(controls, remote).attach();
     mac = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     mac.listen((s) {
       link = SecureLink(
@@ -165,13 +160,15 @@ void main() {
   });
 
   test('passes on what is pressed', () async {
-    await press('pause');
-    await press('next');
-    await press('seek', 1000);
-    await press('volume', 55.0);
-    await until(() => asked.length == 4);
+    press('pause');
+    press('toggle');
+    press('next');
+    press('seek', 1000);
+    press('volume', 55.0);
+    await until(() => asked.length == 5);
     expect(asked, [
       ['pause'],
+      ['pause'], // The Mac hasn't said yet that it did.
       ['next'],
       ['seek', 1000],
       ['volume', 55],
@@ -182,7 +179,7 @@ void main() {
 
   test('puts it right if a button had no effect', () async {
     final before = shown.length;
-    await press('pause'); // The Mac here goes on playing.
+    press('pause'); // The Mac here goes on playing.
     await until(() => shown.length > before);
     expect(shown.last!['playing'], isTrue);
   });
@@ -190,7 +187,7 @@ void main() {
   test('a press connects again if the connection was lost', () async {
     link!.close();
     await until(() => !remote.connected);
-    await press('pause');
+    press('pause');
     expect(asked, isEmpty);
     await until(() => asked.isNotEmpty);
     expect(asked, [

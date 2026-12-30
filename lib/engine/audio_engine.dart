@@ -77,6 +77,16 @@ abstract class AudioEngine {
   /// tags. False if the song has to be opened again to go on with it.
   bool retagged(Track track) => false;
 
+  /// Shows the song of another device, which is controlled from here, where the
+  /// system shows what plays: the lock screen, Control Center or the media
+  /// overlay. Null for the engine's own song again. It has the title, artist,
+  /// album, id, playing, positionMs, durationMs and volume.
+  void showElsewhere(Map<String, Object?>? song) {}
+
+  /// Called with what is pressed there meanwhile: play, pause, toggle, next,
+  /// previous, seek with the position, or volume with that.
+  void Function(String what, Object? value) onElsewhere = (_, _) {};
+
   /// 0 to 100.
   void setVolume(double volume) {}
   void dispose() {}

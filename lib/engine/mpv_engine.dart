@@ -35,6 +35,9 @@ class MpvEngine extends AudioEngine {
     _wakeup = NativeCallable.listener((Pointer<Void> _) => _drain());
     _mpv.setWakeup(_handle, _wakeup.nativeFunction, nullptr);
     _windows.setMethodCallHandler((call) async {
+      if (_elsewhere != null) {
+        return onElsewhere(call.arguments as String, null);
+      }
       switch (call.arguments) {
         case 'play':
           play();
@@ -111,7 +114,33 @@ class MpvEngine extends AudioEngine {
     }
   }
 
+  /// The song of another device, while that is shown.
+  Map<String, Object?>? _elsewhere;
+
+  @override
+  void showElsewhere(Map<String, Object?>? song) {
+    const shown = ['title', 'artist', 'album', 'playing'];
+    final before = _elsewhere;
+    _elsewhere = song;
+    // It would flicker with every change of the position or volume.
+    if (before != null &&
+        song != null &&
+        shown.every((k) => before[k] == song[k])) {
+      return;
+    }
+    _showNowPlaying();
+  }
+
   void _showNowPlaying() {
+    if (_elsewhere case final song?) {
+      _windows.invokeMethod<void>('nowPlaying', {
+        'title': song['title'],
+        'artist': song['artist'],
+        'album': song['album'],
+        'playing': song['playing'],
+      }).ignore();
+      return;
+    }
     final t = _current;
     _windows.invokeMethod<void>('nowPlaying', {
       'title': t?.title ?? '',

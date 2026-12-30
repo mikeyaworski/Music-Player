@@ -104,6 +104,7 @@ class AppModel {
       ..onListening = platform.hearBroadcasts;
     playlists.onSaveFailed = _saveFailed;
     player.addListener(_updateMediaKeys);
+    controls.addListener(_updateMediaKeys);
   }
 
   static Future<AppModel> load() async {
@@ -294,7 +295,7 @@ class AppModel {
   }
 
   void _updateMediaKeys() {
-    final claim = _ownMediaKeys && player.hasSong;
+    final claim = _ownMediaKeys && (player.hasSong || controls.hasSong);
     if (claim != _claimed) platform.claimMediaKeys(_claimed = claim);
   }
 

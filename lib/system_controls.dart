@@ -1,21 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
 import 'controls.dart';
 import 'player.dart';
 import 'remote.dart';
 
-/// Puts what another device plays on this phone's lock screen while that is
-/// controlled, and passes on what is pressed there. See Elsewhere.kt. What the
-/// phone plays itself gets there without this.
-class LockScreen {
-  static const channel = MethodChannel('music_player/elsewhere');
-
+/// Shows what another device plays where the system shows this one's music, such
+/// as a phone's lock screen, while that is controlled, and passes on what is
+/// pressed there. What plays here gets there without this.
+class SystemControls {
   final Controls controls;
   final Remote remote;
-  LockScreen(this.controls, this.remote);
+  SystemControls(this.controls, this.remote);
 
   PlayerController get _here => controls.here;
 
@@ -30,7 +27,7 @@ class LockScreen {
   static const patience = Duration(seconds: 15);
 
   void attach() {
-    channel.setMethodCallHandler((call) async => _pressed(call));
+    _here.engine.onElsewhere = _pressed;
     for (final l in [controls, remote, _here]) {
       l.addListener(_update);
     }
@@ -48,28 +45,29 @@ class LockScreen {
 
   Timer? _correct;
 
-  void _pressed(MethodCall call) {
+  void _pressed(String what, Object? value) {
     final c = controls;
     if (!c.elsewhere) return;
-    // The lock screen already shows what the button should do. If it didn't,
-    // because the other device is gone, say how things are.
+    // The system may show already what the button should do. If it didn't, as the
+    // other device is gone, say how things are.
     _correct?.cancel();
     _correct = Timer(const Duration(seconds: 2), () {
       if (_shown == null) return;
       _shown = const {};
       _update();
     });
-    if (call.method == 'volume') {
-      if (remote.connected) c.setVolumeElsewhere(call.arguments as double);
+    if (what == 'volume') {
+      if (remote.connected) c.setVolumeElsewhere(value as double);
       return;
     }
-    remote.whenConnected(switch (call.method) {
+    remote.whenConnected(switch (what) {
       'play' => c.play,
       'pause' => c.pause,
+      'toggle' => c.toggle,
       'next' => c.next,
       'previous' => c.previous,
-      'seek' => () => c.seek(call.arguments as int),
-      _ => throw MissingPluginException(),
+      'seek' => () => c.seek(value as int),
+      _ => throw ArgumentError(what),
     });
   }
 
@@ -86,7 +84,7 @@ class LockScreen {
       });
     }
     final song = c.current;
-    // Music on the phone itself needs the buttons more.
+    // Music on this device itself needs the buttons more.
     if (target == null || song == null || _here.playing) {
       if (_shown != null) _show(null);
       return;
@@ -104,7 +102,7 @@ class LockScreen {
       'volume': c.volumeElsewhere,
       'positionMs': c.position.value,
     };
-    // The phone counts on by itself, so only say so if it got it wrong.
+    // The system counts on by itself, so only say so if it got it wrong.
     final before = _shown;
     if (before != null &&
         before.isNotEmpty &&
@@ -123,6 +121,6 @@ class LockScreen {
     _since
       ..reset()
       ..start();
-    channel.invokeMethod<void>('show', what).ignore();
+    _here.engine.showElsewhere(what);
   }
 }

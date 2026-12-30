@@ -1,3 +1,4 @@
+import MediaPlayer
 import XCTest
 
 @testable import music_player
@@ -43,6 +44,41 @@ final class RunnerTests: XCTestCase {
     print("EVENTS \(events)")
     XCTAssertEqual(events.filter { $0.hasPrefix("advanced") }, ["advanced a.wav", "advanced v24.mp3"])
     XCTAssertFalse(events.contains("failed"))
+  }
+
+  func testShowsAnotherDeviceAndPassesOnTheKeys() {
+    var here: [String] = []
+    var there: [String] = []
+    let player = Player { name, _ in here.append(name) }
+    player.sendElsewhere = { name, value in there.append(value == nil ? name : "\(name) \(value!)") }
+    player.setVolume(0)
+    player.open(song("a.flac"), play: false, startMs: 0)
+    here = []
+    let center = MPNowPlayingInfoCenter.default()
+    func title() -> String? { center.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String }
+    XCTAssertEqual(title(), "a.flac")
+
+    player.elsewhere = Elsewhere([
+      "title": "Far away", "artist": "Someone · Phone", "album": "", "playing": true,
+      "positionMs": 5000, "durationMs": 9000, "volume": NSNull(),
+    ])
+    XCTAssertEqual(title(), "Far away")
+    XCTAssertEqual(center.playbackState, .playing)
+    XCTAssertEqual(
+      center.nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double, 5)
+    player.press(.pause)
+    player.press(.toggle)
+    player.press(.next)
+    player.pressSeek(ms: 1000)
+    XCTAssertEqual(there, ["pause", "toggle", "next", "seek 1000"])
+    XCTAssertEqual(here, [])
+
+    player.elsewhere = Elsewhere(nil)
+    XCTAssertEqual(title(), "a.flac")
+    XCTAssertEqual(center.playbackState, .paused)
+    player.press(.next)
+    XCTAssertEqual(here, ["skip"])
+    XCTAssertEqual(there.count, 4)
   }
 
   func testPauseKeepsThePlaceAndSeekMovesIt() {

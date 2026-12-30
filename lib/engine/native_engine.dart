@@ -9,7 +9,13 @@ import 'audio_engine.dart';
 class NativeEngine extends AudioEngine {
   static const _channel = MethodChannel('music_player/player');
 
+  /// See Elsewhere.kt and Player.swift.
+  static const _elsewhere = MethodChannel('music_player/elsewhere');
+
   NativeEngine() {
+    _elsewhere.setMethodCallHandler(
+      (call) async => onElsewhere(call.method, call.arguments),
+    );
     _channel.setMethodCallHandler((call) async {
       final event = switch (call.method) {
         'advanced' => Advanced(call.arguments as String),
@@ -56,6 +62,10 @@ class NativeEngine extends AudioEngine {
   void seek(int ms) => _send('seek', ms);
   @override
   void setGain(double db) => _send('setGain', db);
+
+  @override
+  void showElsewhere(Map<String, Object?>? song) =>
+      _elsewhere.invokeMethod<void>('show', song).ignore();
 
   /// A phone has its own volume buttons.
   @override

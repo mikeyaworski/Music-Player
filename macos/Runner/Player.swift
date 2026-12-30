@@ -9,6 +9,13 @@ struct Song {
   var toMs = 0
 }
 
+/// What another device plays, while that is controlled from this Mac.
+struct Elsewhere {
+  let title, artist, album: String
+  let playing: Bool
+  let positionMs, durationMs: Int
+}
+
 /// Plays the current song and runs on into the next one, without a gap if both
 /// have the same audio format. Everything about the queue is decided in Dart.
 /// Must be used on the main thread.
@@ -47,6 +54,18 @@ final class Player {
   private var startTime: AVAudioFramePosition = 0
   /// Callbacks of songs that were stopped carry an older number.
   private var run = 0
+
+  /// Shown in Control Center instead of the current song, and what the media keys
+  /// are for.
+  var elsewhere: Elsewhere? {
+    didSet {
+      stayAwake(elsewhere?.playing == true)
+      showNowPlaying()
+    }
+  }
+  /// Called with what is pressed meanwhile.
+  var sendElsewhere: (String, Any?) -> Void = { _, _ in }
+  private var activity: NSObjectProtocol?
 
   init(send: @escaping (String, Any?) -> Void) {
     self.send = send
@@ -273,23 +292,68 @@ final class Player {
         return .success
       }
     }
-    on(keys.playCommand) { $0.playing ? () : $0.send("toggle", nil) }
-    on(keys.pauseCommand) { $0.pause() }
-    on(keys.togglePlayPauseCommand) { $0.send("toggle", nil) }
-    on(keys.nextTrackCommand) { $0.send("skip", true) }
-    on(keys.previousTrackCommand) { $0.send("skip", false) }
+    on(keys.playCommand) { $0.press(.play) }
+    on(keys.pauseCommand) { $0.press(.pause) }
+    on(keys.togglePlayPauseCommand) { $0.press(.toggle) }
+    on(keys.nextTrackCommand) { $0.press(.next) }
+    on(keys.previousTrackCommand) { $0.press(.previous) }
     keys.changePlaybackPositionCommand.addTarget { [weak self] event in
       guard let event = event as? MPChangePlaybackPositionCommandEvent else {
         return .commandFailed
       }
-      self?.seek(ms: Int(event.positionTime * 1000))
-      self?.showNowPlaying()
+      self?.pressSeek(ms: Int(event.positionTime * 1000))
       return .success
+    }
+  }
+
+  /// The names are those that Dart knows.
+  enum Key: String {
+    case play, pause, toggle, next, previous
+  }
+
+  func press(_ key: Key) {
+    if elsewhere != nil { return sendElsewhere(key.rawValue, nil) }
+    switch key {
+    case .play: if !playing { send("toggle", nil) }
+    case .pause: pause()
+    case .toggle: send("toggle", nil)
+    case .next: send("skip", true)
+    case .previous: send("skip", false)
+    }
+  }
+
+  func pressSeek(ms: Int) {
+    if elsewhere != nil { return sendElsewhere("seek", ms) }
+    seek(ms: ms)
+    showNowPlaying()
+  }
+
+  /// macOS slows down apps that make no sound and aren't in front, which could
+  /// lose the connection. The Mac itself may still go to sleep.
+  private func stayAwake(_ on: Bool) {
+    if on, activity == nil {
+      activity = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep, reason: "Controlling another device")
+    } else if !on, let activity {
+      ProcessInfo.processInfo.endActivity(activity)
+      self.activity = nil
     }
   }
 
   private func showNowPlaying() {
     let center = MPNowPlayingInfoCenter.default()
+    if let elsewhere {
+      center.nowPlayingInfo = [
+        MPMediaItemPropertyTitle: elsewhere.title,
+        MPMediaItemPropertyArtist: elsewhere.artist,
+        MPMediaItemPropertyAlbumTitle: elsewhere.album,
+        MPMediaItemPropertyPlaybackDuration: Double(elsewhere.durationMs) / 1000,
+        MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(elsewhere.positionMs) / 1000,
+        MPNowPlayingInfoPropertyPlaybackRate: elsewhere.playing ? 1.0 : 0.0,
+      ]
+      center.playbackState = elsewhere.playing ? .playing : .paused
+      return
+    }
     guard let current else {
       center.nowPlayingInfo = nil
       center.playbackState = .stopped

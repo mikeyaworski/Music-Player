@@ -30,6 +30,15 @@ final class Services {
       result(nil)
     }
 
+    let elsewhere = FlutterMethodChannel(
+      name: "music_player/elsewhere", binaryMessenger: messenger)
+    player.sendElsewhere = { elsewhere.invokeMethod($0, arguments: $1) }
+    elsewhere.setMethodCallHandler { call, result in
+      guard call.method == "show" else { return result(FlutterMethodNotImplemented) }
+      player.elsewhere = Elsewhere(call.arguments)
+      result(nil)
+    }
+
     let queue = DispatchQueue(label: "loudness", qos: .utility)
     FlutterMethodChannel(name: "music_player/loudness", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
@@ -121,6 +130,17 @@ extension Song {
       artist: map["artist"] as? String ?? "", album: map["album"] as? String ?? "",
       gainDb: map["gainDb"] as? Double ?? 0,
       fromMs: map["fromMs"] as? Int ?? 0, toMs: map["toMs"] as? Int ?? 0)
+  }
+}
+
+extension Elsewhere {
+  init?(_ value: Any?) {
+    guard let map = value as? [String: Any], let title = map["title"] as? String
+    else { return nil }
+    self.init(
+      title: title, artist: map["artist"] as? String ?? "", album: map["album"] as? String ?? "",
+      playing: map["playing"] as? Bool ?? false,
+      positionMs: map["positionMs"] as? Int ?? 0, durationMs: map["durationMs"] as? Int ?? 0)
   }
 }
 
