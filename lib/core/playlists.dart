@@ -24,7 +24,7 @@ class PlaylistEntry {
   PlaylistEntry(this.path, {this.label = '', this.seconds = -1, this.added});
 
   PlaylistEntry.of(Song s, {this.added})
-    : path = s.path,
+    : path = composed(s.path), // As other devices and programs know it.
       label = s.artist.isEmpty ? s.title : '${s.artist} - ${s.title}',
       seconds = s.durationMs > 0 ? (s.durationMs / 1000).round() : -1;
 }
@@ -235,7 +235,7 @@ class PlaylistStore extends ChangeNotifier {
   static const likedName = 'Liked';
   Set<String> _liked = const {};
 
-  bool isLiked(Song s) => _liked.contains(s.path.toLowerCase());
+  bool isLiked(Song s) => _liked.contains(pathKey(s.path));
 
   void setLiked(List<Song> songs, bool on) {
     final p = _sameName(likedName);
@@ -250,23 +250,22 @@ class PlaylistStore extends ChangeNotifier {
 
   /// How many of [songs] are in [p].
   static int countIn(Playlist p, List<Song> songs) {
-    final have = {for (final e in p.entries) e.path.toLowerCase()};
-    return songs.where((s) => have.contains(s.path.toLowerCase())).length;
+    final have = {for (final e in p.entries) pathKey(e.path)};
+    return songs.where((s) => have.contains(pathKey(s.path))).length;
   }
 
   /// Takes [songs] out of [p], wherever they are in it.
   void remove(Playlist p, List<Song> songs) {
-    final paths = {for (final s in songs) s.path.toLowerCase()};
+    final paths = {for (final s in songs) pathKey(s.path)};
     _edit(
       p,
-      (list) => list.removeWhere((e) => paths.contains(e.path.toLowerCase())),
+      (list) => list.removeWhere((e) => paths.contains(pathKey(e.path))),
     );
   }
 
   /// Puts [to] in the place of [from] in every playlist.
   void replace(Song from, Song to) {
-    bool same(PlaylistEntry e, Song s) =>
-        e.path.toLowerCase() == s.path.toLowerCase();
+    bool same(PlaylistEntry e, Song s) => pathKey(e.path) == pathKey(s.path);
     for (final p in all) {
       if (!p.entries.any((e) => same(e, from))) continue;
       _edit(p, (list) {
@@ -398,7 +397,7 @@ class PlaylistStore extends ChangeNotifier {
     final place = {for (final (i, name) in _order.indexed) name: i};
     // New ones go last, except for the liked songs and folders.
     int rank(Object item) =>
-        place[keyOf(item)] ??
+        place[composed(keyOf(item))] ??
         (item is! Playlist
             ? -2
             : item.name == likedName
@@ -433,7 +432,7 @@ class PlaylistStore extends ChangeNotifier {
     conflicts = clashes;
     _liked = {
       for (final e in _sameName(likedName)?.entries ?? const [])
-        e.path.toLowerCase(),
+        pathKey(e.path),
     };
     _startWatching(_watchesAll ? watched.take(1).toList() : watched);
     notifyListeners();
@@ -455,7 +454,7 @@ class PlaylistStore extends ChangeNotifier {
       final names = _orderFile.readAsStringSync().split(RegExp(r'[\r\n]+'));
       return [
         for (final n in names)
-          if (n.isNotEmpty) n,
+          if (n.isNotEmpty) composed(n),
       ];
     } on FileSystemException {
       return _order; // Being replaced by a sync right now.
@@ -463,7 +462,7 @@ class PlaylistStore extends ChangeNotifier {
   }
 
   void _writeOrder(List<String> names) =>
-      writeAtomically(_orderFile, '${names.join('\n')}\n');
+      writeAtomically(_orderFile, '${composed(names.join('\n'))}\n');
 
   /// Moves a playlist to [folder], in front of what has the key [before] or to
   /// the end.
@@ -523,9 +522,7 @@ class PlaylistStore extends ChangeNotifier {
   String? folderProblem(String name, {String? renaming}) {
     if (playlistNameProblem(name) case final problem?) return problem;
     if (_isArchive(name)) return 'That name is reserved';
-    return folders.any(
-          (f) => f != renaming && f.toLowerCase() == name.toLowerCase(),
-        )
+    return folders.any((f) => f != renaming && pathKey(f) == pathKey(name))
         ? 'You already have a folder with that name'
         : null;
   }
@@ -606,9 +603,7 @@ class PlaylistStore extends ChangeNotifier {
     if (playlistNameProblem(name) case final problem?) return problem;
     final same = all
         .where(
-          (p) =>
-              p.name != renaming?.name &&
-              p.name.toLowerCase() == name.toLowerCase(),
+          (p) => p.name != renaming?.name && pathKey(p.name) == pathKey(name),
         )
         .firstOrNull;
     if (same == null) return null;
@@ -639,8 +634,9 @@ class PlaylistStore extends ChangeNotifier {
   }
 
   void _renameInOrder(String from, String to) {
-    if (!_order.contains(from)) return;
-    _writeOrder([for (final n in _order) n == from ? to : n]);
+    final old = composed(from);
+    if (!_order.contains(old)) return;
+    _writeOrder([for (final n in _order) n == old ? to : n]);
   }
 
   void delete(Playlist p) {
@@ -666,7 +662,7 @@ class PlaylistStore extends ChangeNotifier {
 
   /// The songs that [list] lacks, each once, as added now.
   List<PlaylistEntry> _missingFrom(List<PlaylistEntry> list, List<Song> songs) {
-    final have = {for (final e in list) e.path};
+    final have = {for (final e in list) composed(e.path)};
     final time = now().toUtc();
     final second = DateTime.utc(
       time.year,
@@ -678,7 +674,7 @@ class PlaylistStore extends ChangeNotifier {
     );
     return [
       for (final s in songs)
-        if (have.add(s.path)) PlaylistEntry.of(s, added: second),
+        if (have.add(composed(s.path))) PlaylistEntry.of(s, added: second),
     ];
   }
 
@@ -818,7 +814,7 @@ class PlaylistStore extends ChangeNotifier {
   }
 
   Playlist? _sameName(String name) =>
-      all.where((p) => p.name.toLowerCase() == name.toLowerCase()).firstOrNull;
+      all.where((p) => pathKey(p.name) == pathKey(name)).firstOrNull;
 
   /// The playlists here that have the name of one in [incoming] but not the
   /// same songs in the same order.
@@ -826,8 +822,8 @@ class PlaylistStore extends ChangeNotifier {
     for (final MapEntry(key: name, value: entries) in incoming.entries)
       if (_sameName(name) case final p?
           when !listEquals(
-            [for (final e in p.entries) e.path],
-            [for (final e in entries) e.path],
+            [for (final e in p.entries) composed(e.path)],
+            [for (final e in entries) composed(e.path)],
           ))
         p.name,
   ];
@@ -853,8 +849,10 @@ class PlaylistStore extends ChangeNotifier {
         _write(_fileFor(name, places[name] ?? ''), entries);
       } else if (changed.contains(p.name)) {
         final list = replace ? <PlaylistEntry>[] : _read(p.file);
-        final have = {for (final e in list) e.path};
-        list.addAll(replace ? entries : entries.where((e) => have.add(e.path)));
+        final have = {for (final e in list) composed(e.path)};
+        list.addAll(
+          replace ? entries : entries.where((e) => have.add(composed(e.path))),
+        );
         _write(p.file, list);
       }
     });
@@ -903,8 +901,8 @@ class PlaylistStore extends ChangeNotifier {
     final current = named(c.name);
     if (current == null) return resolveUseOther(c);
     final merged = _read(current.file);
-    final have = {for (final e in merged) e.path};
-    merged.addAll(_read(c.file).where((e) => have.add(e.path)));
+    final have = {for (final e in merged) composed(e.path)};
+    merged.addAll(_read(c.file).where((e) => have.add(composed(e.path))));
     _write(current.file, merged);
     c.file.deleteSync();
     reload();

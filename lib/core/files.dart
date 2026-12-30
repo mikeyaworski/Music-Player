@@ -1,5 +1,18 @@
 import 'dart:io';
 
+import 'package:unorm_dart/unorm_dart.dart' as unorm;
+
+/// [s] with every accent as part of its letter. Macs, and Syncthing on them,
+/// have file names in which "ú" is a "u" and an accent after it, which looks the
+/// same but isn't equal.
+String composed(String s) =>
+    // Nothing before the first combining accent can be written in two ways.
+    s.codeUnits.every((c) => c < 0x300) ? s : unorm.nfc(s);
+
+/// The same for all ways to write the path of one file, on any system. Android
+/// tells upper from lower case, but Windows and macOS usually don't.
+String pathKey(String path) => composed(path).toLowerCase();
+
 String joinPath(String root, String relative) {
   final r = root.replaceAll('\\', '/');
   return r.endsWith('/') ? '$r$relative' : '$r/$relative';

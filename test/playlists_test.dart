@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:music_player/core/library.dart';
 import 'package:music_player/core/playlists.dart';
 import 'package:music_player/core/song.dart';
 
@@ -33,6 +34,52 @@ void main() {
       '#EXTINF:61,B - A\n../Björk/a #1.mp3\n',
     );
     expect(paths('Mix'), ['Björk/a #1.mp3']);
+  });
+
+  test('knows songs whose accents a Mac writes in its own way', () {
+    // "ú" as one character, and as a "u" with an accent after it.
+    const windows = 'Danny Ocean - Me Reh\u00faso.m4a';
+    const mac = 'Danny Ocean - Me Rehu\u0301so.m4a';
+    expect(windows, isNot(mac));
+    File('${dir.path}/$mac')
+        .writeAsBytesSync(File('test/fixtures/a.m4a').readAsBytesSync());
+    file('Commuting.m3u8')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('../$windows\n');
+    store.reload();
+    final library = Library('${dir.path}/.data')
+      ..open(dir.path.replaceAll('\\', '/'));
+    addTearDown(library.dispose);
+    return library.refresh().then((_) {
+      final here = library.songs.single;
+      expect(library.find(windows), here);
+      expect(library.find(mac), here);
+      expect(library.find(windows.toUpperCase()), here);
+      expect(library.find('Danny Ocean - Me Rehuso.m4a'), null);
+      expect(File(library.absolute(here)).existsSync(), true);
+
+      // It isn't added again, and other devices get the usual spelling.
+      final p = store.named('Commuting')!;
+      expect(PlaylistStore.countIn(p, [here]), 1);
+      expect(store.add(p, [here]), 0);
+      store.setLiked([here], true);
+      expect(store.isLiked(here), true);
+      expect(paths('Liked'), [windows]);
+      store.remove(p, [here]);
+      expect(paths('Commuting'), isEmpty);
+    });
+  });
+
+  test('keeps the order of playlists that have accents', () {
+    file('Cafe\u0301.m3u8').createSync(recursive: true);
+    file('Aaa.m3u8').createSync();
+    file('Zzz.m3u8').createSync();
+    file('order.txt').writeAsStringSync('Zzz\nCaf\u00e9\nAaa\n');
+    store.reload();
+    expect(store.playlists.map((p) => p.name), ['Zzz', 'Cafe\u0301', 'Aaa']);
+    store.movePlaylist('Zzz');
+    expect(file('order.txt').readAsStringSync(), 'Caf\u00e9\nAaa\nZzz\n');
+    expect(store.nameProblem('Caf\u00e9'), isNot(null));
   });
 
   test('reads playlists made by other programs', () {

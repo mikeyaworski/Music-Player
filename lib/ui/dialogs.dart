@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
+import '../core/files.dart';
 import '../core/importer.dart';
 import '../core/playlists.dart';
 import '../core/song.dart';
@@ -645,8 +646,8 @@ Future<bool> confirmDelete(BuildContext context, Playlist p) async =>
 Future<void> resolveConflict(BuildContext context, PlaylistConflict c) async {
   final app = AppScope.of(context), store = app.playlists;
   final mine = store.named(c.name)?.entries ?? const <PlaylistEntry>[];
-  final minePaths = {for (final e in mine) e.path};
-  final otherPaths = {for (final e in c.entries) e.path};
+  final minePaths = {for (final e in mine) composed(e.path)};
+  final otherPaths = {for (final e in c.entries) composed(e.path)};
   final choice = await showDialog<void Function(PlaylistConflict)>(
     context: context,
     builder: (context) => AlertDialog(

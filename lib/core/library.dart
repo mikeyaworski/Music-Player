@@ -29,20 +29,20 @@ class Library extends ChangeNotifier {
   String? root;
   List<Song> songs = const [];
   Map<String, Song> _byPath = const {};
-  Map<String, Song> _byLowerPath = const {};
+  Map<String, Song> _byKey = const {};
   bool scanning = false;
   int scanned = 0, total = 0;
 
-  /// Finds a song by relative path, tolerating upper/lower case differences
-  /// because Android is case-sensitive while Windows and macOS usually aren't.
-  Song? find(String path) => _byPath[path] ?? _byLowerPath[path.toLowerCase()];
+  /// Finds a song by relative path, however another device writes it: see
+  /// [pathKey].
+  Song? find(String path) => _byPath[path] ?? _byKey[pathKey(path)];
 
   String absolute(Song song) => joinPath(root!, song.path);
 
   void _set(List<Song> list) {
     songs = list;
     _byPath = {for (final s in list) s.path: s};
-    _byLowerPath = {for (final s in list) s.path.toLowerCase(): s};
+    _byKey = {for (final s in list) pathKey(s.path): s};
   }
 
   /// Opens [folder], showing the cached index if it belongs to that folder.
