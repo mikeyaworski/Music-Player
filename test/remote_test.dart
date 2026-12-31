@@ -344,6 +344,27 @@ void main() {
       expect(phone.controls.current!.path, 'A.mp3');
     });
 
+    test('an idle phone that is closed does not answer', () async {
+      await start();
+      await until(() => desktop.remote.devices.isNotEmpty, 'found');
+      await desktop.remote.refresh();
+      expect(desktop.remote.devices.single.name, 'Phone');
+      phone.remote.setVisible(false);
+      await desktop.remote.refresh();
+      expect(desktop.remote.devices, isEmpty);
+      phone.remote.setVisible(true);
+      await until(() => desktop.remote.devices.isNotEmpty, 'found again');
+    });
+
+    test('a closed phone that plays still answers', () async {
+      await start();
+      await until(() => desktop.remote.devices.isNotEmpty, 'found');
+      phone.player.playNow(phone.song('A'));
+      phone.remote.setVisible(false);
+      await desktop.remote.refresh();
+      expect(desktop.remote.devices.single.name, 'Phone');
+    });
+
     test('works both ways at once', () async {
       await start();
       await connect();

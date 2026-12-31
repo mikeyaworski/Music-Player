@@ -69,7 +69,8 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   player and the queue then show what that one plays, and songs you play or queue are
   played there. It needs to have the songs too, at the same place in its music
   folder. The app has to be open there, and a phone that isn't playing can't be
-  found once its screen is off.
+  found once its screen is off or the app is closed. **Refresh** in the list of
+  devices asks them all again, and removes those that don't answer.
   The other device's song is also where the system shows music: on the lock screen
   and in the notifications of a phone, in Control Center on a Mac, and in the media
   overlay on Windows. The buttons there and the media keys then control that

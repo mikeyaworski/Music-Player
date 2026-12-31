@@ -133,6 +133,10 @@ Future<void> showDevices(BuildContext context) => showDialog<void>(
           ),
           actions: [
             TextButton(
+              onPressed: remote.refreshing ? null : remote.refresh,
+              child: Text(remote.refreshing ? 'Refreshing…' : 'Refresh'),
+            ),
+            TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Close'),
             ),

@@ -45,7 +45,8 @@ class Nearby {
   final Uint8List _key;
   final void Function() onChanged;
 
-  /// Whether to tell others now. It would be a waste while a phone is idle.
+  /// Whether others may know of this device now. Not while a phone is idle:
+  /// Android keeps the app running for a while after it is closed.
   final bool Function() announce;
 
   /// Tests set these, to have several devices in one.
@@ -120,6 +121,20 @@ class Nearby {
     } on SocketException {
       // No network right now. The next time may go better.
     }
+  }
+
+  /// Asks all devices again, and forgets those that don't answer.
+  Future<void> refresh() async {
+    final start = DateTime.now();
+    // Twice, as what is sent this way can get lost.
+    for (var i = 0; i < 2; i++) {
+      await look();
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    if (_stopped) return;
+    final before = devices.length;
+    devices.removeWhere((_, d) => d.seen.isBefore(start));
+    if (devices.length != before) onChanged();
   }
 
   Future<void> _open() async {
@@ -228,7 +243,7 @@ class Nearby {
     final answered = _challenges[answer];
     // Not every phone hears what is sent to everyone, so answer it directly. And
     // ask back, unless this was the answer to that.
-    if (ask) {
+    if (ask && announce()) {
       _send(
         InternetAddress.anyIPv4,
         [(d.address, listens)],

@@ -391,6 +391,20 @@ class Remote extends ChangeNotifier {
       [...?_nearby?.devices.values]
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
+  bool _refreshing = false;
+  bool get refreshing => _refreshing;
+
+  /// Checks which of the other devices are still there.
+  Future<void> refresh() async {
+    final nearby = _nearby;
+    if (nearby == null || _refreshing) return;
+    _refreshing = true;
+    notifyListeners();
+    await nearby.refresh();
+    _refreshing = false;
+    if (!_disposed) notifyListeners();
+  }
+
   NearbyDevice? _target;
   SecureLink? _link;
   bool _dialing = false, connected = false;
@@ -514,8 +528,11 @@ class Remote extends ChangeNotifier {
     }
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     secret.removeListener(_update);
     _on = false;
     _using = null;
