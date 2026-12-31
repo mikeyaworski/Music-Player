@@ -313,6 +313,8 @@ class AppModel {
   /// the ones to change. Returns what went wrong, if anything.
   Future<String?> editTags(Song song, Map<String, String> edits) async {
     if (edits.isEmpty) return null;
+    // What another device plays can have any path, also outside of the folder.
+    if (library.find(song.path) == null) return 'That song isn\'t here.';
     try {
       await _writeInBackground(library.absolute(song), edits);
     } on TagWriteException catch (e) {
@@ -505,7 +507,8 @@ class AppModel {
   }
 
   Future<void> showInFolder(Song song) async {
-    if (!await platform.showInFolder(library.absolute(song))) {
+    if (library.find(song.path) == null ||
+        !await platform.showInFolder(library.absolute(song))) {
       say('That file is no longer there. Try refreshing the library.');
     }
   }

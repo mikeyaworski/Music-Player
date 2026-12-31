@@ -206,8 +206,6 @@ class Remote extends ChangeNotifier {
     if (!guest.known) {
       guest.known = true;
       _guests.add(guest);
-      // The first message has to be a short one, see SecureLink.
-      guest.link.send({'hello': id});
       _tellGuest(guest);
     }
     final what = m['do'];
@@ -227,6 +225,9 @@ class Remote extends ChangeNotifier {
       _here.onMessage = before;
     }
   }
+
+  /// How many songs others can put in the queue here.
+  static const mostQueued = 50000;
 
   VoidCallback? _undoClear;
 
@@ -258,6 +259,13 @@ class Remote extends ChangeNotifier {
       final there = args[0] as String, path = at(i);
       return path == there ||
           player.library.find(path)?.path == player.library.find(there)?.path;
+    }
+
+    /// A device that went wrong, or isn't ours, can't fill the memory.
+    bool fits(List<Song> more) {
+      if (queue.queued.length + more.length <= mostQueued) return true;
+      say('The queue on $name is full');
+      return false;
     }
 
     bool queued() => same(queue.queued.length, (i) => queue.queued[i]);
@@ -300,10 +308,10 @@ class Remote extends ChangeNotifier {
         if (songs() case [final song]) player.playNow(song);
       case Command.playNext:
         final all = songs();
-        if (all.isNotEmpty) player.playNext(all);
+        if (all.isNotEmpty && fits(all)) player.playNext(all);
       case Command.addToQueue:
         final all = songs();
-        if (all.isNotEmpty) player.addToQueue(all);
+        if (all.isNotEmpty && fits(all)) player.addToQueue(all);
       case Command.clearQueued:
         player.clearQueued();
       case Command.removeQueued:

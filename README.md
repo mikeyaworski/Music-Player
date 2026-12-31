@@ -78,9 +78,11 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   `Config/remote-secret.txt` in the music folder, so devices that sync that folder
   share it. Whoever can read that file can control your players while on your
   network, so don't share the folder `Config` with others. If someone may have seen
-  it, make a new one in Settings. The secret is never sent, and all that is sent is
-  encrypted. Nothing goes over the internet, and connections from there are refused.
-  All devices need a version after 1.19.0 to find each other.
+  it, make a new one in Settings. They still can't read what they recorded of
+  earlier connections. The secret is never sent, and all that is sent is encrypted.
+  Nothing goes over the internet, and connections from there are refused. Others can
+  only do what the player's buttons do, with songs that are in the music folder.
+  All devices need a version after 1.20.0 to find each other.
   Windows may ask whether to allow the app on your network, which it needs.
 - **Normalization** measures each song once (EBU R128) and adjusts its volume
   while playing. Music files are never changed.

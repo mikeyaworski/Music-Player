@@ -4,10 +4,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:music_player/app_model.dart';
 import 'package:music_player/controls.dart';
 import 'package:music_player/core/library.dart';
+import 'package:music_player/core/loudness.dart';
 import 'package:music_player/core/nearby.dart';
 import 'package:music_player/core/play_queue.dart';
+import 'package:music_player/core/playlists.dart';
 import 'package:music_player/core/remote_secret.dart';
 import 'package:music_player/core/secure_link.dart';
 import 'package:music_player/core/song.dart';
@@ -40,6 +43,11 @@ class _Engine extends AudioEngine {
   void seek(int ms) => soughtTo = ms;
   @override
   void setGain(double db) {}
+}
+
+class _NoMeter implements LoudnessMeter {
+  @override
+  dynamic noSuchMethod(Invocation _) => null;
 }
 
 /// All that a device has for this.
@@ -281,6 +289,47 @@ void main() {
       await Future.wait([for (final h in holding) h.catchError((_) {})]);
     }, skip: Platform.isMacOS ? 'Has only one loopback address' : false);
 
+    test('others can not fill the memory', () async {
+      await start();
+      await connect();
+      final many = [
+        for (var i = 0; i < Remote.mostQueued; i++) phone.song('ABC'[i % 3]),
+      ];
+      phone.controls.addToQueue(many);
+      final there = desktop.player.queue;
+      await until(() => there.queued.length == many.length, 'queued');
+      phone.controls.addToQueue([phone.song('A')]);
+      phone.controls.playNext([phone.song('A')]);
+      await until(() => phone.said.length == 3, 'refused');
+      expect(phone.said.skip(1), everyElement('The queue on Desktop is full'));
+      expect(there.queued.length, many.length);
+    });
+
+    test('only songs of the library can be played', () async {
+      await start();
+      await connect();
+      File('${desktop.dir.path}/private.txt').writeAsStringSync('x');
+      final root = desktop.dir.path;
+      for (final path in [
+        '$root/private.txt',
+        'private.txt',
+        '../${root.split('/').last}/A.mp3',
+        'http://192.168.1.2/a.mp3',
+      ]) {
+        phone.said.clear();
+        final song = Song(path: path, title: '', size: 0, modifiedMs: 0);
+        phone.controls.playNow(song);
+        await until(() => phone.said.isNotEmpty);
+        phone.controls.playFrom([song], 0);
+        await until(() => phone.said.length == 2);
+        phone.controls.addToQueue([song]);
+        await until(() => phone.said.length == 3);
+        expect(phone.said, everyElement(endsWith('isn\'t on Desktop')));
+      }
+      expect(desktop.engine.song, isNull);
+      expect(desktop.player.queue.queued, isEmpty);
+    });
+
     test('comes back by itself', () async {
       await start();
       desktop.player.playFrom([desktop.song('A')], 0);
@@ -360,6 +409,53 @@ void main() {
     await phone.close();
   });
 
+  test(
+    'a song of another device can not be a file outside the folder',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('outside');
+      final root = '${dir.path.replaceAll('\\', '/')}/Music';
+      Directory(root).createSync();
+      final outside = File('${dir.path}/other.mp3');
+      File('test/fixtures/untagged_cbr.mp3').copySync(outside.path);
+      final before = outside.readAsBytesSync();
+      final library = Library('$root/.data')..open(root);
+      final player = PlayerController(_Engine(), library, '$root/.data');
+      final app = AppModel(
+        library,
+        PlaylistStore(),
+        player,
+        Loudness(_NoMeter(), '$root/.data'),
+        '$root/.data',
+      );
+      app.controls
+        ..switchTo((_, [_ = const []]) {})
+        ..show({
+          'song': {
+            'path': '../other.mp3\n#',
+            'title': 'x',
+            'artist': '',
+            'album': '',
+          },
+          'playing': true,
+          'positionMs': 0,
+          'durationMs': 1,
+          'shuffle': false,
+          'repeat': 'off',
+          'volume': null,
+        });
+      expect(app.controls.current!.path, '../other.mp3 #');
+      final song = Song(
+        path: '../other.mp3',
+        title: 'x',
+        size: 0,
+        modifiedMs: 0,
+      );
+      expect(await app.editTags(song, {'title': 'changed'}), isNotNull);
+      expect(outside.readAsBytesSync(), before);
+      dir.deleteSync(recursive: true);
+    },
+  );
+
   test('knows the addresses of home networks', () {
     for (final a in ['10.1.2.3', '192.168.1.2', '172.16.0.1', '172.31.0.1']) {
       expect(isPrivate(InternetAddress(a)), isTrue, reason: a);
@@ -438,40 +534,147 @@ void main() {
       s.destroy();
     });
 
-    test('nor does who connects wait for a huge message', () async {
-      server.listen((s) {
+    test('hangs up at once on who has no proof, on either side', () async {
+      final waiting = listen();
+      final s = await Socket.connect(server.address, server.port);
+      final sent = <int>[];
+      s
+        ..listen(sent.addAll, onError: (_) {})
+        ..add(KeyExchange().public)
+        ..add(Uint8List(32));
+      s.done.ignore();
+      final watch = Stopwatch()..start();
+      final (got, _) = await waiting;
+      await until(() => got.isNotEmpty);
+      expect(got, ['closed']);
+      expect(sent.length, lessThanOrEqualTo(32)); // Only random bytes.
+      s.destroy();
+
+      final fake = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      fake.listen((s) {
         s.done.ignore();
         s
           ..listen((_) {}, onError: (_) {})
           ..add(Uint8List(32))
-          ..add([0, 0, 0x10, 1]);
+          ..add(KeyExchange().public)
+          ..add(Uint8List(32));
       });
       var closed = false;
       SecureLink(
-        await Socket.connect(server.address, server.port),
+        await Socket.connect(fake.address, fake.port),
         secret,
         server: false,
         onMessage: (_) => fail('opened'),
         onClosed: () => closed = true,
       );
-      final watch = Stopwatch()..start();
       await until(() => closed);
       expect(watch.elapsedMilliseconds, lessThan(2000));
+      await fake.close();
     });
 
-    test('hangs up on someone who announces a huge message', () async {
+    for (final (what, wrong) in [
+      ('is too long', [0, 0x80, 0, 17]), // A bit more than 8 MB.
+      ('makes no sense', [0, 0, 0, 16, ...Uint8List(16)]),
+    ]) {
+      test('hangs up on a message that $what', () async {
+        final waiting = listen();
+        final s = await Socket.connect(server.address, server.port);
+        final client = SecureLink(
+          s,
+          secret,
+          server: false,
+          onMessage: (_) {},
+          onClosed: () {},
+        );
+        final (got, link) = await waiting;
+        await until(() => client.proved && link.proved);
+        s.add(wrong);
+        await until(() => got.isNotEmpty);
+        expect(got, ['closed']);
+      });
+    }
+
+    test('the secret alone does not open a recording', () async {
+      // Somebody in between, who passes everything on and keeps it.
+      final between = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final toServer = <int>[], toClient = <int>[];
       final waiting = listen();
-      final s = await Socket.connect(server.address, server.port);
-      s
-        ..listen((_) {}, onError: (_) {})
-        ..add(Uint8List(32))
-        ..add([0x7f, 0xff, 0xff, 0xff]);
-      s.done.ignore();
+      between.listen((a) async {
+        final b = await Socket.connect(server.address, server.port);
+        a.done.ignore();
+        b.done.ignore();
+        a.listen((d) {
+          toServer.addAll(d);
+          b.add(d);
+        }, onDone: b.destroy);
+        b.listen((d) {
+          toClient.addAll(d);
+          a.add(d);
+        }, onDone: a.destroy);
+      });
+      final client = SecureLink(
+        await Socket.connect(between.address, between.port),
+        secret,
+        server: false,
+        onMessage: (_) {},
+        onClosed: () {},
+      )..send({'do': 'play'});
       final (got, _) = await waiting;
       await until(() => got.isNotEmpty);
-      expect(got, ['closed']);
-      s.destroy();
+      expect(got.single, {'do': 'play'});
+      client.close();
+      await between.close();
+
+      final said = [
+        ...toClient.take(32),
+        ...toServer.take(65),
+        ...toClient.skip(32).take(65),
+      ];
+      final message = Uint8List.fromList(toServer.skip(65 + 4).toList());
+      final first = Uint8List(12);
+      // All that was sent, and the secret, but with another exchange.
+      for (final shared in [
+        <int>[],
+        KeyExchange().sharedWith(Uint8List.fromList(said.sublist(32, 65)))!,
+      ]) {
+        final key = deriveKey(secret, 'to server', [...said, ...shared]);
+        expect(unseal(key, first, message), isNull);
+      }
     });
+  });
+
+  test('the key exchange gives the result of NIST', () {
+    // The first of its P-256 examples for ECC CDH.
+    final mine = KeyExchange.of(
+      BigInt.parse(
+        '7d7dc5f71eb29ddaf80d6214632eeae03d9058af1fb6d22ed80badb62bc1a534',
+        radix: 16,
+      ),
+    );
+    final other = hex(
+      '02700c48f77f56584c5cc632ca65640db91b6bacce3a4df6b42ce7cc838833d287',
+    );
+    expect(
+      mine.sharedWith(other),
+      hex('46fc62106420ff012e54a434fbdd2d25ccc5852060561e68040dd7778997bd7b'),
+    );
+    expect(
+      mine.public,
+      hex('03ead218590119e8876b29146ff89ca61770c4edbbf97d38ce385ed281d8a6b230'),
+    );
+    final a = KeyExchange(), b = KeyExchange();
+    expect(a.sharedWith(b.public), b.sharedWith(a.public));
+    // None of these is a point.
+    expect(a.sharedWith(Uint8List(33)), isNull);
+    expect(a.sharedWith(hex('00')), isNull);
+    expect(
+      a.sharedWith(Uint8List.fromList([2, ...List.filled(32, 255)])),
+      isNull,
+    );
+    expect(
+      a.sharedWith(Uint8List.fromList([4, ...List.filled(64, 1)])),
+      isNull,
+    );
   });
 
   test('the encryption gives the result of RFC 8439, 2.8.2', () {

@@ -109,8 +109,11 @@ class Controls extends ChangeNotifier {
     };
   }
 
-  /// Another device may write the path in a different way.
-  String _path(Object? path) => library.find(path as String)?.path ?? path;
+  /// Another device may write the path in a different way. One that isn't here
+  /// could be anything, but may end up in a playlist, which has one per line.
+  String _path(Object? path) =>
+      library.find(path as String)?.path ??
+      path.replaceAll(RegExp(r'[\x00-\x1f]'), ' ');
 
   List<String> _toCome = const [], _queued = const [];
 

@@ -222,7 +222,7 @@ class Nearby {
       challenge = j['challenge'] as String;
       answer = j['answer'] as String?;
     } catch (_) {
-      return; // Also from versions up to 1.19.0, which have no challenge.
+      return;
     }
     if (device.id == id) return;
     final answered = _challenges[answer];
