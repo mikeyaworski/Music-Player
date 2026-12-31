@@ -150,7 +150,17 @@ ThemeData buildTheme(Accent accent) {
     segmentedButtonTheme: const SegmentedButtonThemeData(
       style: ButtonStyle(mouseCursor: _hand),
     ),
-    switchTheme: const SwitchThemeData(mouseCursor: _hand),
+    switchTheme: SwitchThemeData(
+      mouseCursor: _hand,
+      // Under the mouse it would get the color of what is around it.
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) =>
+            s.contains(WidgetState.selected) &&
+                !s.contains(WidgetState.disabled)
+            ? scheme.onPrimary
+            : null,
+      ),
+    ),
     checkboxTheme: const CheckboxThemeData(mouseCursor: _hand),
     popupMenuTheme: PopupMenuThemeData(
       mouseCursor: _hand,
