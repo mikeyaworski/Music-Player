@@ -1,3 +1,3 @@
 /// The same as in pubspec.yaml, which a test makes sure of. The updater
 /// compares it with the newest release.
-const appVersion = '1.20.0';
+const appVersion = '1.21.0';
