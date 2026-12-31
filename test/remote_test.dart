@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_player/controls.dart';
 import 'package:music_player/core/library.dart';
+import 'package:music_player/core/nearby.dart';
 import 'package:music_player/core/play_queue.dart';
 import 'package:music_player/core/remote_secret.dart';
 import 'package:music_player/core/secure_link.dart';
@@ -59,7 +60,7 @@ class _Device {
     List<String> songs, {
     required int port,
     required int otherPort,
-    String? secret = 'the same secret for both',
+    String? secret = 'the-same-secret-for-both--------',
   }) async {
     final d = _Device._(Directory.systemTemp.createTempSync('remote'));
     final root = d.dir.path.replaceAll('\\', '/');
@@ -136,7 +137,7 @@ void main() {
         onDesktop,
         port: d,
         otherPort: p,
-        secret: other ?? 'the same secret for both',
+        secret: other ?? 'the-same-secret-for-both--------',
       );
     }
 
@@ -241,12 +242,44 @@ void main() {
     });
 
     test('devices with other secrets never meet', () async {
-      await start(other: 'another secret altogether');
+      await start(other: 'another-secret-altogether-------');
       phone.remote.setVisible(true);
       await Future<void>.delayed(const Duration(seconds: 1));
       expect(phone.remote.devices, isEmpty);
       expect(desktop.remote.devices, isEmpty);
     });
+
+    test('a stranger who keeps connecting blocks nobody', () async {
+      await start();
+      await until(() => phone.remote.devices.isNotEmpty, 'found');
+      final target = phone.remote.devices.single;
+      var on = true;
+      Future<void> hold() async {
+        while (on) {
+          final s = await Socket.connect(
+            target.address,
+            target.port,
+            sourceAddress: InternetAddress('127.0.0.2'),
+          );
+          s.done.ignore();
+          s.add(Uint8List(32));
+          await s.drain<void>().catchError((_) {});
+          s.destroy();
+        }
+      }
+
+      final holding = [for (var i = 0; i < 40; i++) hold()];
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      phone.remote.choose(target);
+      final watch = Stopwatch()..start();
+      await until(() => phone.remote.connected, 'connected');
+      expect(watch.elapsedMilliseconds, lessThan(2000));
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(phone.remote.connected, isTrue);
+      on = false;
+      desktop.remote.setOn(false);
+      await Future.wait([for (final h in holding) h.catchError((_) {})]);
+    }, skip: Platform.isMacOS ? 'Has only one loopback address' : false);
 
     test('comes back by itself', () async {
       await start();
@@ -293,6 +326,47 @@ void main() {
       expect(desktop.player.queue.upNextCount, 999);
       await until(() => phone.controls.queue.upNextCount == 500);
     });
+  });
+
+  test('a recording does not make a device appear', () async {
+    final port = await freePort();
+    final ear = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final heard = <Uint8List>[];
+    ear.listen((_) {
+      if (ear.receive() case final d?) heard.add(d.data);
+    });
+    final other = await _Device.make(
+      'Desktop',
+      ['A'],
+      port: await freePort(),
+      otherPort: ear.port,
+    );
+    await until(() => heard.isNotEmpty, 'recorded');
+    await other.close();
+    final recording = heard.first;
+    final phone = await _Device.make(
+      'Phone',
+      ['A'],
+      port: port,
+      otherPort: ear.port,
+    );
+    await until(() => heard.length > 1, 'started');
+    for (var i = 0; i < 3; i++) {
+      ear.send(recording, InternetAddress.loopbackIPv4, port);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(phone.remote.devices, isEmpty);
+    ear.close();
+    await phone.close();
+  });
+
+  test('knows the addresses of home networks', () {
+    for (final a in ['10.1.2.3', '192.168.1.2', '172.16.0.1', '172.31.0.1']) {
+      expect(isPrivate(InternetAddress(a)), isTrue, reason: a);
+    }
+    for (final a in ['8.8.8.8', '192.169.1.2', '172.32.0.1', '100.64.0.1']) {
+      expect(isPrivate(InternetAddress(a)), isFalse, reason: a);
+    }
   });
 
   group('link', () {
@@ -364,6 +438,27 @@ void main() {
       s.destroy();
     });
 
+    test('nor does who connects wait for a huge message', () async {
+      server.listen((s) {
+        s.done.ignore();
+        s
+          ..listen((_) {}, onError: (_) {})
+          ..add(Uint8List(32))
+          ..add([0, 0, 0x10, 1]);
+      });
+      var closed = false;
+      SecureLink(
+        await Socket.connect(server.address, server.port),
+        secret,
+        server: false,
+        onMessage: (_) => fail('opened'),
+        onClosed: () => closed = true,
+      );
+      final watch = Stopwatch()..start();
+      await until(() => closed);
+      expect(watch.elapsedMilliseconds, lessThan(2000));
+    });
+
     test('hangs up on someone who announces a huge message', () async {
       final waiting = listen();
       final s = await Socket.connect(server.address, server.port);
@@ -415,8 +510,8 @@ void main() {
       final a = RemoteSecret()..open(dir.path);
       expect(a.value, isNull);
       a.ensure();
-      expect(a.value!.length, 32);
-      expect(file('remote-secret').readAsStringSync().trim(), a.value);
+      expect(a.value!.length, 44);
+      expect(file('remote-secret').readAsStringSync(), '${a.value}\n0\n');
       final b = RemoteSecret()
         ..open(dir.path)
         ..ensure();
@@ -427,7 +522,7 @@ void main() {
 
     test('devices that each made one agree after a sync', () {
       final values = <String?>[];
-      const one = 'aaaaaaaaaaaaaaaaaaaa', two = 'bbbbbbbbbbbbbbbbbbbb';
+      final one = 'a' * 32, two = 'b' * 32;
       for (final (mine, theirs) in [(one, two), (two, one)]) {
         file('x').parent.createSync();
         file('remote-secret').writeAsStringSync(mine);
@@ -442,13 +537,37 @@ void main() {
       expect(values, [one, one]);
     });
 
-    test('has to be long enough', () {
+    test('a replaced one does not come back', () {
+      final old = 'a' * 32;
       file('x').parent.createSync();
-      file('remote-secret').writeAsStringSync('1234\n');
+      file('remote-secret').writeAsStringSync('$old\n'); // As 1.19.0 wrote it.
+      final s = RemoteSecret()..open(dir.path);
+      expect(s.value, old);
+      s.replace();
+      final made = s.value!;
+      expect(made, isNot(old));
+      // Another device had the old one, on either side of the conflict.
+      final conflict = file('remote-secret.sync-conflict-20260101-1-ABC')
+        ..writeAsStringSync('$old\n');
+      s.reload();
+      expect(s.value, made);
+      expect(conflict.existsSync(), isFalse);
+      final now = file('remote-secret').readAsStringSync();
+      file('remote-secret').writeAsStringSync('$old\n');
+      conflict.writeAsStringSync(now);
+      s.reload();
+      expect(s.value, made);
+      expect(file('remote-secret').readAsStringSync(), now);
+      s.dispose();
+    });
+
+    test('one that somebody made up is replaced', () {
+      file('x').parent.createSync();
+      file('remote-secret').writeAsStringSync('ilovemusic123456\n');
       final s = RemoteSecret()..open(dir.path);
       expect(s.value, isNull);
-      s.ensure(); // Not for us to replace what the user wrote.
-      expect(file('remote-secret').readAsStringSync(), '1234\n');
+      s.ensure();
+      expect(s.value!.length, 44);
       s.dispose();
     });
   });

@@ -1,9 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
 import '../core/nearby.dart';
-import '../core/remote_secret.dart';
 import 'theme.dart';
 
 /// Opens the list of devices. Only there while [AppModel.remote] is on.
@@ -175,36 +173,17 @@ class RemoteSettings extends StatelessWidget {
                 subtitle: Text(
                   remote.problem ??
                       (value == null
-                          ? 'The one in the music folder is too short. '
-                                'Enter another.'
+                          ? 'The one in the music folder isn\'t safe. Make a '
+                                'new one.'
                           : 'Only devices with the same secret find each '
                                 'other. It is in the music folder, so devices '
                                 'that sync that have it already.'),
                 ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Copy the secret',
-                      iconSize: 20,
-                      onPressed: value == null
-                          ? null
-                          : () {
-                              Clipboard.setData(ClipboardData(text: value));
-                              app.say('Copied the secret');
-                            },
-                      icon: const Icon(Icons.copy_rounded),
-                    ),
-                    IconButton(
-                      tooltip: 'Enter a secret',
-                      iconSize: 20,
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => const _SecretDialog(),
-                      ),
-                      icon: const Icon(Icons.edit_rounded),
-                    ),
-                  ],
+                trailing: IconButton(
+                  tooltip: 'Make a new secret',
+                  iconSize: 20,
+                  onPressed: () => _replaceSecret(context),
+                  icon: const Icon(Icons.refresh_rounded),
                 ),
               ),
           ],
@@ -214,57 +193,31 @@ class RemoteSettings extends StatelessWidget {
   }
 }
 
-class _SecretDialog extends StatefulWidget {
-  const _SecretDialog();
-  @override
-  State<_SecretDialog> createState() => _SecretDialogState();
-}
-
-class _SecretDialogState extends State<_SecretDialog> {
-  final _text = TextEditingController();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (!RemoteSecret.isGood(_text.text)) return;
-    final app = AppScope.of(context);
-    if (app.tryEdit(() => app.remote.secret.set(_text.text))) {
-      Navigator.pop(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Enter a secret'),
-    content: SizedBox(
-      width: 360,
-      child: TextField(
-        controller: _text,
-        autofocus: true,
-        autocorrect: false,
-        enableSuggestions: false,
-        onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => _save(),
-        decoration: const InputDecoration(
-          border: OutlineInputBorder(),
-          hintText: 'Paste the one of your other device',
-          helperText: 'At least ${RemoteSecret.minLength} characters',
+Future<void> _replaceSecret(BuildContext context) async {
+  final app = AppScope.of(context);
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Make a new secret?'),
+      content: const SizedBox(
+        width: 360,
+        child: Text(
+          'Do this if someone else may have seen the secret. Your other devices '
+          'get the new one once they sync the music folder, and can\'t be '
+          'controlled until then.',
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Make a new one'),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: RemoteSecret.isGood(_text.text) ? _save : null,
-        child: const Text('Save'),
-      ),
-    ],
   );
+  if (sure == true) app.tryEdit(app.remote.secret.replace, 'Made a new secret');
 }

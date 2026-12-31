@@ -254,9 +254,23 @@ void main() {
     });
     await t.pumpAndSettle();
     expect(app.remote.on, isTrue);
-    await t.ensureVisible(find.byTooltip('Copy the secret'));
+    final another = find.byTooltip('Make a new secret');
+    await t.ensureVisible(another);
     await t.pumpAndSettle();
     await shot(t, 'remote_settings');
+    final before = app.remote.secret.value;
+    await t.tap(another);
+    await t.pumpAndSettle();
+    await shot(t, 'remote_new_secret');
+    await t.runAsync(() async {
+      await t.tap(find.text('Make a new one'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await t.pumpAndSettle();
+    expect(app.remote.secret.value, isNot(before));
+    // What it says about that would be over the player.
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpAndSettle();
     await t.tap(find.text('Done'));
     await t.pumpAndSettle();
 

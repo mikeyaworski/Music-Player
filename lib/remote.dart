@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -63,6 +64,11 @@ class Remote extends ChangeNotifier {
   Timer? _positionTimer;
   bool _telling = false;
   final _links = <SecureLink>{};
+
+  /// The connections from others that haven't proved yet that they have the
+  /// secret, oldest first, and where they come from.
+  final _strangers = <SecureLink, String>{};
+  static const _mostStrangers = 16;
   final _guests = <_Guest>{};
 
   /// Why it doesn't work, if so.
@@ -157,7 +163,14 @@ class Remote extends ChangeNotifier {
 
   void _welcome(Socket socket) {
     // Anyone on the network can connect, though only our devices get further.
-    if (_links.length >= 32) return socket.destroy();
+    final InternetAddress from;
+    try {
+      from = socket.remoteAddress;
+    } on SocketException {
+      return socket.destroy(); // Gone already.
+    }
+    if (!isPrivate(from)) return socket.destroy();
+    _makeRoom();
     final guest = _Guest();
     late final SecureLink link;
     link = SecureLink(
@@ -167,18 +180,33 @@ class Remote extends ChangeNotifier {
       onMessage: (m) => _onAsked(guest, m),
       onClosed: () {
         _links.remove(link);
+        _strangers.remove(link);
         _guests.remove(guest);
       },
     );
     guest.link = link;
     _links.add(link);
+    _strangers[link] = from.address;
+  }
+
+  /// Hangs up on a stranger if there are too many: the oldest from the address
+  /// that has the most. So one that keeps connecting only gets in its own way.
+  void _makeRoom() {
+    _strangers.removeWhere((link, _) => link.proved);
+    if (_strangers.length < _mostStrangers) return;
+    final count = <String, int>{};
+    for (final a in _strangers.values) {
+      count[a] = (count[a] ?? 0) + 1;
+    }
+    final most = count.values.reduce(max);
+    _strangers.entries.firstWhere((e) => count[e.value] == most).key.close();
   }
 
   void _onAsked(_Guest guest, Map<String, dynamic> m) {
     if (!guest.known) {
       guest.known = true;
       _guests.add(guest);
-      // Version 1.17.0 hangs up if the first message is a long one.
+      // The first message has to be a short one, see SecureLink.
       guest.link.send({'hello': id});
       _tellGuest(guest);
     }

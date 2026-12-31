@@ -76,9 +76,11 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   device. A phone's volume buttons do too, unless that is a phone as well.
   Only devices with the same secret find each other. The first one makes it, in
   `Config/remote-secret.txt` in the music folder, so devices that sync that folder
-  share it; for others, copy it in Settings and enter it there. Whoever can read
-  that file can control your players while on your network. The secret is
-  never sent, and all that is sent is encrypted. Nothing goes over the internet.
+  share it. Whoever can read that file can control your players while on your
+  network, so don't share the folder `Config` with others. If someone may have seen
+  it, make a new one in Settings. The secret is never sent, and all that is sent is
+  encrypted. Nothing goes over the internet, and connections from there are refused.
+  All devices need a version after 1.19.0 to find each other.
   Windows may ask whether to allow the app on your network, which it needs.
 - **Normalization** measures each song once (EBU R128) and adjusts its volume
   while playing. Music files are never changed.

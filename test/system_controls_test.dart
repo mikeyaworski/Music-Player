@@ -36,7 +36,7 @@ class _Engine extends AudioEngine {
 }
 
 void main() {
-  const secret = 'a secret for this test';
+  const secret = 'a-secret-only-for-this-test-----';
   late Directory dir;
   late _Engine engine;
   late PlayerController player;
