@@ -288,6 +288,12 @@ void main() {
     await t.tap(find.byTooltip('Devices'));
     await t.pumpAndSettle();
     await shot(t, 'remote_devices');
+    await t.runAsync(() => t.tap(find.text('Refresh')));
+    await t.pumpAndSettle();
+    expect(find.text('Refreshing…'), findsOneWidget);
+    await shot(t, 'remote_refreshing');
+    await until(() => !app.remote.refreshing);
+    expect(find.text('Living room'), findsOneWidget);
     await t.runAsync(() => t.tap(find.text('Living room')));
     await until(() => app.remote.connected);
     expect(find.text('Controlling Living room'), findsOneWidget);
@@ -320,6 +326,20 @@ void main() {
     expect(app.controls.elsewhere, isFalse);
     expect(find.text('Controlling Living room'), findsNothing);
     await shot(t, 'remote_phone_back');
+
+    // It is closed there, so it is gone once this one asks.
+    player.pause();
+    remote.setVisible(false);
+    await t.tap(find.byTooltip('Devices').last);
+    await t.pumpAndSettle();
+    expect(find.text('Living room'), findsOneWidget);
+    await shot(t, 'remote_phone_devices');
+    await t.runAsync(() => t.tap(find.text('Refresh')));
+    await until(() => !app.remote.refreshing);
+    expect(find.text('Living room'), findsNothing);
+    await shot(t, 'remote_phone_gone');
+    await t.tap(find.text('Close'));
+    await t.pumpAndSettle();
 
     await t.runAsync(() async {
       app.remote.dispose();

@@ -10,8 +10,18 @@ class NearbyDevice {
   final String id, name;
   final InternetAddress address;
   final int port;
+
+  /// Where it hears who asks for it.
+  final int listens;
   final DateTime seen;
-  const NearbyDevice(this.id, this.name, this.address, this.port, this.seen);
+  const NearbyDevice(
+    this.id,
+    this.name,
+    this.address,
+    this.port,
+    this.listens,
+    this.seen,
+  );
 }
 
 /// Whether an address is one of a home network, or this device's own. Those of the
@@ -129,6 +139,12 @@ class Nearby {
     // Twice, as what is sent this way can get lost.
     for (var i = 0; i < 2; i++) {
       await look();
+      // Directly too, for phones that don't hear what is sent to everyone.
+      if (announce() && devices.isNotEmpty) {
+        await _send(InternetAddress.anyIPv4, [
+          for (final d in devices.values) (d.address, d.listens),
+        ], ask: true);
+      }
       await Future<void>.delayed(const Duration(seconds: 1));
     }
     if (_stopped) return;
@@ -220,7 +236,6 @@ class Nearby {
     if (plain == null) return; // Someone else's.
     final NearbyDevice device;
     final bool ask;
-    final int listens;
     final String challenge;
     final String? answer;
     try {
@@ -230,10 +245,10 @@ class Nearby {
         j['name'] as String,
         d.address,
         j['port'] as int,
+        j['listen'] as int,
         DateTime.now(),
       );
       ask = j['ask'] as bool;
-      listens = j['listen'] as int;
       challenge = j['challenge'] as String;
       answer = j['answer'] as String?;
     } catch (_) {
@@ -246,7 +261,7 @@ class Nearby {
     if (ask && announce()) {
       _send(
         InternetAddress.anyIPv4,
-        [(d.address, listens)],
+        [(d.address, device.listens)],
         ask: answered == null,
         answer: challenge,
       );

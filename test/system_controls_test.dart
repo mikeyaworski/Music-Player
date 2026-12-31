@@ -122,7 +122,14 @@ void main() {
         onClosed: () {},
       );
     });
-    device = NearbyDevice('mac', 'Mac', mac.address, mac.port, DateTime.now());
+    device = NearbyDevice(
+      'mac',
+      'Mac',
+      mac.address,
+      mac.port,
+      0,
+      DateTime.now(),
+    );
     remote.choose(device);
     await until(() => remote.connected && shown.isNotEmpty);
   });
