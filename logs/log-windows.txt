@@ -1,0 +1,312 @@
+Checking Dart SDK version... 
+Downloading Dart SDK from Flutter engine ... 
+Expanding downloaded archive with 7z...
+Building flutter tool... 
+Running pub upgrade... 
+Got dependencies.
+[1/10] Material Fonts                                              287ms
+[2/10] Gradle Wrapper                                               11ms
+[3/10] Flutter SDK
+  ├─ [1/5] sky_engine                                               83ms
+  ├─ [2/5] flutter_gpu                                              15ms
+  ├─ [3/5] flutter_patched_sdk                                     189ms
+  ├─ [4/5] flutter_patched_sdk_product                             162ms
+  └─ [5/5] windows-x64                                           1,196ms
+[10/10] windows-x64/font-subset                                     32ms
+[1/1] Windows SDK
+  ├─ [1/4] windows-x64-debug/windows-x64-flutter                    3.3s
+  ├─ [2/4] windows-x64/flutter-cpp-client-wrapper                   10ms
+  ├─ [3/4] windows-x64-profile/windows-x64-flutter               2,522ms
+  └─ [4/4] windows-x64-release/windows-x64-flutter               2,493ms
+Resolving dependencies...
+Downloading packages...
+  material_color_utilities 0.13.0 (0.13.1 available)
+  test_api 0.7.14 (0.7.16 available)
+  vector_math 2.4.3 (2.4.4 available)
+Got dependencies!
+3 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Building Windows application...                                    80.7s
+√ Built build\windows\x64\runner\Release\music_player.exe
+Resolving dependencies...
+Downloading packages...
+  material_color_utilities 0.13.0 (0.13.1 available)
+  test_api 0.7.14 (0.7.16 available)
+  vector_math 2.4.3 (2.4.4 available)
+Got dependencies!
+3 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Analyzing Music-Player...                                       
+No issues found! (ran in 11.2s)
+Resolving dependencies...
+Downloading packages...
+  material_color_utilities 0.13.0 (0.13.1 available)
+  test_api 0.7.14 (0.7.16 available)
+  vector_math 2.4.3 (2.4.4 available)
+Got dependencies!
+3 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+
+::group::✅ Passing tests
+✅ D:/a/Music-Player/Music-Player/test/backup_test.dart: comes back the same from a ZIP
+✅ D:/a/Music-Player/Music-Player/test/backup_test.dart: other programs can exchange ZIPs with it
+✅ D:/a/Music-Player/Music-Player/test/backup_test.dart: refuses anything else
+✅ D:/a/Music-Player/Music-Player/test/backup_test.dart: names in a ZIP can't reach outside the playlist folder
+✅ D:/a/Music-Player/Music-Player/test/backup_test.dart: keeps folders and the archive
+✅ D:/a/Music-Player/Music-Player/test/backup_test.dart: keeps the place of folders
+✅ D:/a/Music-Player/Music-Player/test/backup_test.dart: merging adds, replacing overwrites, neither deletes
+✅ D:/a/Music-Player/Music-Player/test/car_test.dart: has the playlists in their folders, without the archive
+✅ D:/a/Music-Player/Music-Player/test/car_test.dart: goes on with the list that a song was chosen from
+✅ D:/a/Music-Player/Music-Player/test/car_test.dart: splits a long list by letter
+✅ D:/a/Music-Player/Music-Player/test/importer_test.dart: understands YouTube links
+✅ D:/a/Music-Player/Music-Player/test/importer_test.dart: finds the video ID in file names
+✅ D:/a/Music-Player/Music-Player/test/importer_test.dart: names and tags prefer real song details
+✅ D:/a/Music-Player/Music-Player/test/importer_test.dart: names and tags fall back to the video title
+✅ D:/a/Music-Player/Music-Player/test/importer_test.dart: names and tags keep what tells versions apart
+✅ D:/a/Music-Player/Music-Player/test/importer_test.dart: names and tags have no quotes around the song
+✅ D:/a/Music-Player/Music-Player/test/importer_test.dart: names and tags are valid file names everywhere
+::endgroup::
+::group::⏭️ Skipped tests
+⏭️ D:/a/Music-Player/Music-Player/test/importer_test.dart: imports a real playlist (skipped)
+::endgroup::
+::group::✅ Passing tests
+✅ D:/a/Music-Player/Music-Player/test/car_test.dart: searches, also by voice
+✅ D:/a/Music-Player/Music-Player/test/later_test.dart: recognizes songs that are already downloaded
+✅ D:/a/Music-Player/Music-Player/test/later_test.dart: keeps songs to download later, from every device
+✅ D:/a/Music-Player/Music-Player/test/import_playlist_test.dart: songs that were skipped still go into the playlist
+✅ D:/a/Music-Player/Music-Player/test/import_playlist_test.dart: stopping and importing again gives the whole playlist
+✅ D:/a/Music-Player/Music-Player/test/import_playlist_test.dart: names the songs that failed, for the download-later list
+✅ D:/a/Music-Player/Music-Player/test/import_playlist_test.dart: takes several playlists and videos at once
+✅ D:/a/Music-Player/Music-Player/test/import_playlist_test.dart: stopping keeps the playlists that were finished
+✅ D:/a/Music-Player/Music-Player/test/import_playlist_test.dart: from Spotify finds and imports what isn't here yet
+✅ D:/a/Music-Player/Music-Player/test/library_test.dart: indexes nested folders and skips what is not music
+✅ D:/a/Music-Player/Music-Player/test/library_test.dart: finds added, changed and removed songs
+✅ D:/a/Music-Player/Music-Player/test/library_test.dart: a missing music folder is an error, not an empty library
+✅ D:/a/Music-Player/Music-Player/test/library_test.dart: keeps the index across restarts and per folder
+✅ D:/a/Music-Player/Music-Player/test/import_playlist_test.dart: from Spotify imports playlists from files too, with links or without
+✅ D:/a/Music-Player/Music-Player/test/import_playlist_test.dart: from Spotify doesn't download a video that is here under another name
+✅ D:/a/Music-Player/Music-Player/test/loudness_test.dart: gain evens out songs without clipping
+✅ D:/a/Music-Player/Music-Player/test/loudness_test.dart: measures real files
+✅ D:/a/Music-Player/Music-Player/test/mac_tools_test.dart: passes on output and exit codes of several runs
+✅ D:/a/Music-Player/Music-Player/test/mac_tools_test.dart: says when a tool is missing in the way of Process.start
+✅ D:/a/Music-Player/Music-Player/test/loudness_test.dart: finds the silence at both ends
+✅ D:/a/Music-Player/Music-Player/test/mpv_test.dart: player shows the song of another device in its place
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: writes relative, portable paths
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: knows songs whose accents a Mac writes in its own way
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: keeps the order of playlists that have accents
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: reads playlists made by other programs
+✅ D:/a/Music-Player/Music-Player/test/mpv_test.dart: player hides the song from Windows, but not that there is one
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: keeps when songs were added
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: an edit keeps changes that synced in unnoticed
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: moves and removes the right one of duplicate songs
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: never adds a song twice
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: keeps playlists in the order they were dragged into
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: drags one or several songs to a new place
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: an import adds only what a playlist lacks
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive keep the paths in the files right
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive are listed in order, also after a restore
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive folders have a place among the playlists
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive can be renamed and removed without losing playlists
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive names are only used once
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive importing into an archived playlist brings it back
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive likes keep working while Liked is archived
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive replacing a song reaches the archive
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive a playlist moved here and changed elsewhere can be merged
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: folders and the archive notices what another device does in a folder
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: Syncthing conflicts are detected, not shown as playlists
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: Syncthing conflicts merge
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: Syncthing conflicts use other
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: Syncthing conflicts keep current
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: rejects names that break on another system
+✅ D:/a/Music-Player/Music-Player/test/playlists_test.dart: leaves no temporary files behind
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: queued songs play before the rest of the list
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: starting another list keeps the queue
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: previous from a queued song returns to where it cut in
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: shuffle plays each song once; turning it off keeps the place
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: repeat
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: skips songs that are not on this device
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: peek always agrees with advance
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: clearing leaves nothing to play, also after a restart
+✅ D:/a/Music-Player/Music-Player/test/queue_test.dart: survives a restart
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control shows and controls what another device plays
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control changes the queue there
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control a row that moved on meanwhile is left alone
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control says which songs the other does not have
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control devices with other secrets never meet
+✅ D:/a/Music-Player/Music-Player/test/mpv_test.dart: player plays through a list, skipping what can't be played
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control a stranger who keeps connecting blocks nobody
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control others can not fill the memory
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control only songs of the library can be played
+✅ D:/a/Music-Player/Music-Player/test/mpv_test.dart: player goes on while the tags of its songs are edited
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control comes back by itself
+✅ D:/a/Music-Player/Music-Player/test/mpv_test.dart: player leaves out the silence at both ends
+✅ D:/a/Music-Player/Music-Player/test/mpv_test.dart: player pause, seek, skip and queue
+✅ D:/a/Music-Player/Music-Player/test/mpv_test.dart: player repeat one loops
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control an idle phone that is closed does not answer
+✅ D:/a/Music-Player/Music-Player/test/mpv_test.dart: player resumes a saved session, paused
+✅ D:/a/Music-Player/Music-Player/test/replace_test.dart: keeping the new song puts it in the place of the original
+✅ D:/a/Music-Player/Music-Player/test/replace_test.dart: goes over to the new song if the original is playing
+✅ D:/a/Music-Player/Music-Player/test/replace_test.dart: discarding the new song leaves everything as it was
+✅ D:/a/Music-Player/Music-Player/test/replace_test.dart: stops if there is nothing else to play
+✅ D:/a/Music-Player/Music-Player/test/replace_test.dart: never offers to discard a song that was there before
+✅ D:/a/Music-Player/Music-Player/test/replace_test.dart: a failed import replaces nothing
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control a closed phone that plays still answers
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control works both ways at once
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control connects to a device that has a long queue already
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: control sends long lists
+✅ D:/a/Music-Player/Music-Player/test/search_test.dart: searches everything, or only the artist
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: a recording does not make a device appear
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: a song of another device can not be a file outside the folder
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: knows the addresses of home networks
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: link refuses a wrong secret
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: link refuses a recording of an earlier connection
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: link hangs up at once on who has no proof, on either side
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: link hangs up on a message that is too long
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: link hangs up on a message that makes no sense
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: link the secret alone does not open a recording
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: the key exchange gives the result of NIST
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: the encryption gives the result of RFC 8439, 2.8.2
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: secret is made once, and is in the music folder
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: secret devices that each made one agree after a sync
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: secret a replaced one does not come back
+✅ D:/a/Music-Player/Music-Player/test/remote_test.dart: secret one that somebody made up is replaced
+✅ D:/a/Music-Player/Music-Player/test/shortcuts_test.dart: keys can be written down and read back
+✅ D:/a/Music-Player/Music-Player/test/shortcuts_test.dart: every shortcut starts with keys of its own
+✅ D:/a/Music-Player/Music-Player/test/shortcuts_test.dart: keeps changes in a file that syncs
+✅ D:/a/Music-Player/Music-Player/test/song_list_file_test.dart: reads Exportify
+✅ D:/a/Music-Player/Music-Player/test/song_list_file_test.dart: reads TuneMyMusic
+✅ D:/a/Music-Player/Music-Player/test/song_list_file_test.dart: knows artists that are named together
+✅ D:/a/Music-Player/Music-Player/test/song_list_file_test.dart: reads other files
+✅ D:/a/Music-Player/Music-Player/test/song_list_file_test.dart: reads a ZIP of them
+✅ D:/a/Music-Player/Music-Player/test/shortcuts_test.dart: moves songs step by step and saves once
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: understands Spotify links
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: without an account reads what anybody can see
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: without an account never leaves songs out without saying so
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: without an account explains what went wrong
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: with an account connects, and remembers it
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: with an account says when the permission is gone
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: with an account waits when asked to, and skips what isn't a song
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: with an account uses a port that is free
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: with an account can be cancelled
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: tells whether songs are the same
+✅ D:/a/Music-Player/Music-Player/test/spotify_test.dart: picks the result that fits
+✅ D:/a/Music-Player/Music-Player/test/system_controls_test.dart: shows what the other device plays, and which that is
+✅ D:/a/Music-Player/Music-Player/test/system_controls_test.dart: leaves out the song if it is to be hidden
+✅ D:/a/Music-Player/Music-Player/test/system_controls_test.dart: passes on what is pressed
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: reads v23_art.mp3
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: reads v24.mp3
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: reads a.flac
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: reads a.m4a
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: reads a.opus
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: reads a.ogg
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: reads a.wav
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: falls back to ID3v1
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: estimates duration without tags or a Xing header
+✅ D:/a/Music-Player/Music-Player/test/tags_test.dart: never throws on damaged files
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits v23_art.mp3
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits v24.mp3
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits untagged_cbr.mp3
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits a.flac
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits a.m4a
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits a.opus
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits a.ogg
+✅ D:/a/Music-Player/Music-Player/test/system_controls_test.dart: puts it right if a button had no effect
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits a.wav
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: an M4A's index still points to its audio
+✅ D:/a/Music-Player/Music-Player/test/system_controls_test.dart: a press connects again if the connection was lost
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: keeps pictures and other tags
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: edits old kinds of MP3 tag
+✅ D:/a/Music-Player/Music-Player/test/system_controls_test.dart: music on the phone itself goes first
+✅ D:/a/Music-Player/Music-Player/test/termux_ui_test.dart: sets Termux up on a phone, and then searches and imports
+✅ D:/a/Music-Player/Music-Player/test/tag_writer_test.dart: leaves a file alone that it can't edit safely
+✅ D:/a/Music-Player/Music-Player/test/theme_test.dart: the knob of a purple switch shows under the mouse
+✅ D:/a/Music-Player/Music-Player/test/theme_test.dart: the knob of a blue switch shows under the mouse
+✅ D:/a/Music-Player/Music-Player/test/theme_test.dart: the knob of a green switch shows under the mouse
+✅ D:/a/Music-Player/Music-Player/test/theme_test.dart: the knob of a red switch shows under the mouse
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: the version is the one in pubspec.yaml
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: compares versions
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: with a server downloads only once the user wants it
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: plays a song and shows it
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: with a server says no more than it has to
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: with a server can be tried again after a refusal or a problem
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: with a server never links to somewhere else
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: with a server never downloads from somewhere else
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: putting it in place replaces what changed and adds what is new
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: putting it in place goes back to the old version if anything fails
+✅ D:/a/Music-Player/Music-Player/test/updater_test.dart: putting it in place refuses a ZIP that isn't the app, or leaves its folder
+✅ D:/a/Music-Player/Music-Player/test/youtube_search_test.dart: finds videos
+✅ D:/a/Music-Player/Music-Player/test/youtube_search_test.dart: finds songs, with what only YouTube's own answer tells
+✅ D:/a/Music-Player/Music-Player/test/youtube_search_test.dart: explains what went wrong
+✅ D:/a/Music-Player/Music-Player/test/youtube_search_test.dart: can be cancelled
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: controls another device
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: clears the player, and can undo it
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: a phone clears the player from the menu or by swiping
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: searching filters and typing a space does not pause
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: the player bar has the song menu and links the artist
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: dragging the playing song onto a playlist adds it
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: edits the title, artist and album of a song
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: ticks the playlists that songs are in
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: a shortcut adds the selected songs to playlists
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: ticks playlists with the keyboard
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: asks before updating
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: likes songs
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: artists and albums in a list are links
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: clicking selects like a file manager
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: keeps the selection while searching
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: moves through songs with the keyboard
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: scrolls long lists with the keyboard
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: sorts a playlist by its columns without changing it
+
+Warning: A call to tap() with finder "Found 1 widget with text "Playlist order": [
+  Text("Playlist order", dependencies: [DefaultSelectionStyle, DefaultTextStyle, MediaQuery]),
+]" derived an Offset (Offset(958.0, 136.0)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderParagraph#59032 relayoutBoundary=up45
+The hit test result at that offset is: HitTestResult(RenderPointerListener#8e611@Offset(158.0, 24.0), RenderSemanticsAnnotations#5aeb8@Offset(158.0, 24.0), RenderMouseRegion#dc4e7@Offset(158.0, 24.0), RenderSemanticsAnnotations#0ffb7@Offset(158.0, 24.0), RenderSemanticsAnnotations#0c509@Offset(158.0, 24.0), RenderMergeSemantics#13ee3@Offset(158.0, 24.0), RenderAnimatedOpacity#56f16@Offset(158.0, 24.0), _RenderMenuItem#93828@Offset(158.0, 24.0), RenderListBody#93092@Offset(158.0, 24.0), RenderPadding#777c1@Offset(158.0, 28.0), _RenderSingleChildViewport#b8c45@Offset(158.0, 28.0), RenderIgnorePointer#9ab5f@Offset(158.0, 28.0), RenderSemanticsAnnotations#1d10f@Offset(158.0, 28.0), RenderPointerListener#90012@Offset(158.0, 28.0), RenderSemanticsGestureHandler#b7028@Offset(158.0, 28.0), RenderPointerListener#97d2f@Offset(158.0, 28.0), _RenderScrollSemantics#3b83c@Offset(158.0, 28.0), RenderRepaintBoundary#81f50@Offset(158.0, 28.0), RenderCustomPaint#3325a@Offset(158.0, 28.0), RenderMouseRegion#93c30@Offset(158.0, 28.0), RenderPointerListener#a3a26@Offset(158.0, 28.0), RenderSemanticsGestureHandler#4566e@Offset(158.0, 28.0), RenderPointerListener#9e573@Offset(158.0, 28.0), RenderRepaintBoundary#e3ca5@Offset(158.0, 28.0), RenderSemanticsAnnotations#f0ebc@Offset(158.0, 28.0), RenderIntrinsicWidth#c03b3@Offset(158.0, 28.0), RenderConstrainedBox#5d3de@Offset(158.0, 28.0), RenderPositionedBox#9b5cc@Offset(158.0, 28.0), _RenderInkFeatures#44a9a@Offset(158.0, 28.0), RenderCustomPaint#a8899@Offset(158.0, 28.0), RenderPhysicalShape#78a37@Offset(158.0, 28.0), RenderAnimatedOpacity#05282@Offset(158.0, 28.0), RenderCustomSingleChildLayoutBox#048dd@Offset(958.0, 136.0), _RenderLayoutBuilder#2124e@Offset(958.0, 136.0), RenderRepaintBoundary#3bb3c@Offset(958.0, 136.0), RenderIgnorePointer#c5885@Offset(958.0, 136.0), RenderRepaintBoundary#567f7@Offset(958.0, 136.0), RenderSemanticsAnnotations#268ac@Offset(958.0, 136.0), RenderOffstage#452c1@Offset(958.0, 136.0), RenderSemanticsAnnotations#9737b@Offset(958.0, 136.0), _RenderTheater#bfb5c@Offset(958.0, 136.0), RenderAbsorbPointer#0e0ee@Offset(958.0, 136.0), RenderPointerListener#cbdff@Offset(958.0, 136.0), RenderSemanticsAnnotations#bffd1@Offset(958.0, 136.0), RenderSemanticsAnnotations#61ffc@Offset(958.0, 136.0), RenderSemanticsAnnotations#7dbdd@Offset(958.0, 136.0), RenderSemanticsAnnotations#1c801@Offset(958.0, 136.0), RenderSemanticsAnnotations#6d8d2@Offset(958.0, 136.0), RenderTapRegionSurface#868ac@Offset(958.0, 136.0), RenderSemanticsAnnotations#2d283@Offset(958.0, 136.0), RenderSemanticsAnnotations#8a58a@Offset(958.0, 136.0), RenderRepaintBoundary#a5701@Offset(958.0, 136.0), HitTestEntry<HitTestTarget>#8da5f(_ReusableRenderView#3e073), HitTestEntry<HitTestTarget>#1442e(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2164:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1946:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1079:7)
+#3      main.<anonymous closure> (file:///D:/a/Music-Player/Music-Player/test/ui_test.dart:1188:13)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1968:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: shortcuts act on the selected songs
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: shortcuts can be changed
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: dragging a playlist moves it
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: dropping a song twice adds it once
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: a phone selects with checkboxes
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: renames a playlist in place
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: renaming takes the keyboard from the search box
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: dragging a song onto a playlist adds it
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: dragging within a playlist reorders it
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: a long drag speeds up
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: exports and imports playlists and settings
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: shows a hand over anything clickable
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: opens and searches songs on YouTube
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: notes songs to download later
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: offers failed downloads for later
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: offers the playlists in a CSV file
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: offers an account for Spotify playlists only if needed
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: adds a finished import to a playlist
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: searches for a song to download, and imports it
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: searches for any song, and imports it
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: replaces a song with another version
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: settings, song menu and accents
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: groups playlists in folders
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: drags folders among the playlists
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: archives and restores a playlist
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: filters the playlists in the sidebar
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: filters the playlists to add a song to
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: a phone has folders, the archive and a search
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: holding the side of a row on a phone opens no menu
+✅ D:/a/Music-Player/Music-Player/test/ui_test.dart: fits a phone
+::endgroup::
+
+🎉 233 tests passed, 1 skipped.
