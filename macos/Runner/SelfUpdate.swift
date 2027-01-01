@@ -9,7 +9,7 @@ import Cocoa
 }
 
 enum SelfUpdate {
-  static let service = "com.offlinemusic.music-player.installer"
+  static let service = "com.mikeyaworski.music-player.installer"
 
   /// Replaces this app with the one in a disk image.
   static func install(_ image: String, _ done: @escaping (String?) -> Void) {

@@ -8,7 +8,7 @@
 PRODUCT_NAME = music_player
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.offlinemusic.music-player
+PRODUCT_BUNDLE_IDENTIFIER = com.mikeyaworski.music-player
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT =

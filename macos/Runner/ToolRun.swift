@@ -42,7 +42,7 @@ func filesIn(_ folder: URL) throws -> [URL] {
 /// the files in it, and those that it makes are there when it has finished.
 /// Calls back on the main thread.
 final class ToolRun: NSObject, ToolClientProtocol {
-  static let service = "com.offlinemusic.music-player.tools"
+  static let service = "com.mikeyaworski.music-player.tools"
 
   private let directory: String
   private let onOutput: (Data, Bool) -> Void
