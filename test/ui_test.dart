@@ -1537,10 +1537,12 @@ void main() {
     }
 
     app.setAccent(Accent.green);
+    app.setHideSong(true);
     await menu('Export playlists and settings…');
     expect(find.text('Playlists and settings exported'), findsOneWidget);
 
     app.setAccent(Accent.purple);
+    app.setHideSong(false);
     app.playlists.delete(app.playlists.named('Road trip')!);
     app.playlists.removeAt(app.playlists.named('Morning')!, {0});
     await menu('Import playlists and settings…');
@@ -1551,6 +1553,7 @@ void main() {
     expect(entries('Morning'), ['Two.mp3', 'Three.mp3', 'Four.mp3']);
     expect(entries('Road trip'), ['One.mp3']);
     expect(app.accent.value, Accent.green);
+    expect(app.player.songHidden, isTrue);
 
     answer = '${dir.path}/One.mp3';
     await menu('Import playlists and settings…');
@@ -2202,6 +2205,9 @@ void main() {
     await t.tap(find.byTooltip('Green'));
     await t.pumpAndSettle();
     expect(app.accent.value, Accent.green);
+    await t.tap(find.text('Hide song outside the app'));
+    await t.pumpAndSettle();
+    expect(app.player.songHidden, isTrue);
     await shot(t, 'settings');
     await t.tap(find.text('Done'));
     await t.pumpAndSettle();

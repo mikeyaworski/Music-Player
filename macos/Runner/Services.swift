@@ -21,6 +21,7 @@ final class Services {
       case "setNext": player.setNext(Song(call.arguments))
       case "setGain": player.setGain(call.arguments as? Double ?? 0)
       case "setVolume": player.setVolume(call.arguments as? Double ?? 100)
+      case "hideSong": player.songHidden = call.arguments as? Bool ?? false
       case "play": player.play()
       case "pause": player.pause()
       case "stop": player.stop()

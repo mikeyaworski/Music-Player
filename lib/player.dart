@@ -47,6 +47,15 @@ class PlayerController extends ChangeNotifier {
     loudness?.onMeasured = _measured;
   }
 
+  /// Whether the system may only show the buttons, and not which song it is.
+  bool get songHidden => _songHidden;
+  bool _songHidden = false;
+  set songHidden(bool hide) {
+    _songHidden = hide;
+    engine.hideSong(hide);
+    notifyListeners();
+  }
+
   Song? get current {
     final path = queue.current;
     return path == null ? null : library.find(path);

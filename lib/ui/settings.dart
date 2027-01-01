@@ -82,6 +82,22 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                   value: app.ownMediaKeys,
                   onChanged: (on) => setState(() => app.setOwnMediaKeys(on)),
                 ),
+              SwitchListTile(
+                contentPadding: rowPadding,
+                title: const Text('Hide song outside the app'),
+                subtitle: Text(
+                  platform.isPhone
+                      ? 'The lock screen, notifications and Android Auto show '
+                            'the buttons, but not what is playing.'
+                      : platform.isDesktopWindows
+                      ? 'The media overlay and lock screen of Windows show '
+                            'the buttons, but not what is playing.'
+                      : 'Control Center shows the buttons, but not what is '
+                            'playing.',
+                ),
+                value: app.player.songHidden,
+                onChanged: (on) => setState(() => app.setHideSong(on)),
+              ),
               const RemoteSettings(),
               if (!platform.isPhone)
                 ListTile(

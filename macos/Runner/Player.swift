@@ -63,6 +63,11 @@ final class Player {
       showNowPlaying()
     }
   }
+  /// Whether Control Center may only show the buttons, and not which song it is.
+  /// Dart leaves it out of [elsewhere] itself.
+  var songHidden = false {
+    didSet { showNowPlaying() }
+  }
   /// Called with what is pressed meanwhile.
   var sendElsewhere: (String, Any?) -> Void = { _, _ in }
   private var activity: NSObjectProtocol?
@@ -360,9 +365,9 @@ final class Player {
       return
     }
     center.nowPlayingInfo = [
-      MPMediaItemPropertyTitle: current.song.title,
-      MPMediaItemPropertyArtist: current.song.artist,
-      MPMediaItemPropertyAlbumTitle: current.song.album,
+      MPMediaItemPropertyTitle: songHidden ? "Music Player" : current.song.title,
+      MPMediaItemPropertyArtist: songHidden ? "" : current.song.artist,
+      MPMediaItemPropertyAlbumTitle: songHidden ? "" : current.song.album,
       MPMediaItemPropertyPlaybackDuration: Double(current.ms) / 1000,
       MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(frame - current.first) / current.rate,
       MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,

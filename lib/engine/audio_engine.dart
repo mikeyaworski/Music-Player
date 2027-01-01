@@ -83,6 +83,10 @@ abstract class AudioEngine {
   /// album, id, playing, positionMs, durationMs and volume.
   void showElsewhere(Map<String, Object?>? song) {}
 
+  /// Shows only the app's name and the buttons there, not which song it is. For
+  /// [showElsewhere], the caller leaves that out.
+  void hideSong(bool hide) {}
+
   /// Called with what is pressed there meanwhile: play, pause, toggle, next,
   /// previous, seek with the position, or volume with that.
   void Function(String what, Object? value) onElsewhere = (_, _) {};

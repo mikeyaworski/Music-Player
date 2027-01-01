@@ -1,5 +1,6 @@
 package com.offlinemusic.music_player
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -7,6 +8,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -17,6 +19,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -65,11 +68,28 @@ object Playback {
     }
 
     /** What the lock screen and headsets control. Next and previous go to Dart. */
-    private val herePlayer: Player by lazy { SessionPlayer(exo) }
+    private val herePlayer by lazy { SessionPlayer(exo) }
 
     /** Whether they are for another device, which this phone controls. */
     private var elsewhere = false
     val sessionPlayer: Player get() = if (elsewhere) Elsewhere.player else herePlayer
+
+    /** Whether the system may only show the buttons, and not which song it is. */
+    var songHidden = false
+        private set
+
+    private fun hideSong(hide: Boolean) {
+        songHidden = hide
+        herePlayer.refresh()
+        Storage.activity?.let(::hidePreview)
+    }
+
+    /** The picture of the app among the recent apps would also show the song. */
+    fun hidePreview(activity: Activity) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity.setRecentsScreenshotEnabled(!songHidden)
+        }
+    }
 
     fun showElsewhere(on: Boolean, playing: Boolean) {
         if (on != elsewhere) {
@@ -106,6 +126,7 @@ object Playback {
                     connectService()
                     exo.play()
                 }
+                "hideSong" -> hideSong(call.arguments as Boolean)
                 "pause" -> exo.pause()
                 "stop" -> {
                     // Without a song, the notification goes away too.
@@ -272,10 +293,14 @@ object Playback {
     }
 
     private class SessionPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
+        fun refresh() = invalidateState()
+
         override fun getState(): State {
             val state = super.getState()
             if (state.playlist.isEmpty()) return state
-            return state.buildUpon()
+            val shown = state.buildUpon()
+            if (songHidden) shown.setPlaylist(state.playlist.map(::withoutSong))
+            return shown
                 .setAvailableCommands(
                     state.availableCommands.buildUpon()
                         .addAll(
@@ -286,6 +311,16 @@ object Playback {
                         )
                         .build(),
                 )
+                .build()
+        }
+
+        /** Also leaves out the ID, which is the path, and the tags in the file. */
+        private fun withoutSong(item: MediaItemData): MediaItemData {
+            val name = MediaMetadata.Builder().setTitle("Music Player").build()
+            return item.buildUpon()
+                .setMediaItem(MediaItem.Builder().setMediaMetadata(name).build())
+                .setMediaMetadata(name)
+                .setTracks(Tracks.EMPTY)
                 .build()
         }
 

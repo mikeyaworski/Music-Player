@@ -166,6 +166,27 @@ void main() {
     expect(shown.last, isNull);
   });
 
+  test('leaves out the song if it is to be hidden', () async {
+    player.songHidden = true;
+    expect(shown.last, {
+      'id': isNot(contains('x.mp3')),
+      'title': 'Music Player',
+      'artist': 'Mac',
+      'album': '',
+      'playing': true,
+      'positionMs': 5000,
+      'durationMs': 200000,
+      'volume': 50.0,
+    });
+    press('next');
+    await until(() => asked.isNotEmpty);
+    expect(asked, [
+      ['next'],
+    ]);
+    player.songHidden = false;
+    expect(shown.last!['title'], 'X');
+  });
+
   test('passes on what is pressed', () async {
     press('pause');
     press('toggle');

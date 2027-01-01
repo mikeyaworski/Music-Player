@@ -122,6 +122,12 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   the queue, or discard it, which deletes the new one again.
 - **Searches** in the app use `yt-dlp` too, only happen when you ask for one, and
   read a single page of results.
+- **Hide song outside the app** in Settings keeps the title, artist and album off
+  the lock screen, the notifications, Control Center and the Windows media
+  overlay. They show "Music Player" and the buttons instead. On Android, the
+  screen in the car doesn't show the current song then either, and from Android 13
+  on the recent apps show no picture of the app. It is set on each device, so one
+  that controls this one goes by its own setting.
 - **Media keys** on Windows are claimed while a song is loaded, so other
   players don't get them. This can be turned off in Settings.
 

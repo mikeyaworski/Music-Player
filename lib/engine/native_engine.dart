@@ -67,6 +67,9 @@ class NativeEngine extends AudioEngine {
   void showElsewhere(Map<String, Object?>? song) =>
       _elsewhere.invokeMethod<void>('show', song).ignore();
 
+  @override
+  void hideSong(bool hide) => _send('hideSong', hide);
+
   /// A phone has its own volume buttons.
   @override
   void setVolume(double volume) {

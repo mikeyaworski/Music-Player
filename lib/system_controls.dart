@@ -89,14 +89,16 @@ class SystemControls {
       if (_shown != null) _show(null);
       return;
     }
+    final hidden = _here.songHidden;
     final now = {
-      'id': song.path,
-      'title': song.title,
+      // Only tells songs apart. A path has the song's name in it.
+      'id': hidden ? '${song.path.hashCode}' : song.path,
+      'title': hidden ? 'Music Player' : song.title,
       'artist': [
-        if (song.artist.isNotEmpty) song.artist,
+        if (!hidden && song.artist.isNotEmpty) song.artist,
         target.name,
       ].join(' · '),
-      'album': song.album,
+      'album': hidden ? '' : song.album,
       'playing': c.playing && !_lost,
       'durationMs': c.durationMs,
       'volume': c.volumeElsewhere,

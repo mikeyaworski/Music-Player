@@ -146,6 +146,7 @@ class AppModel {
       accent.value = Accent.values.byName(j['accent'] as String);
       loudness.enabled = j['normalize'] as bool;
       loudness.skipSilence = j['skipSilence'] as bool? ?? true;
+      player.songHidden = j['hideSong'] as bool? ?? false;
       checkUpdates = j['checkUpdates'] as bool? ?? true;
       remoteOn = j['remote'] as bool? ?? false;
       remote.id = j['deviceId'] as String? ?? '';
@@ -183,6 +184,7 @@ class AppModel {
       'normalize': loudness.enabled,
       'skipSilence': loudness.skipSilence,
       'ownMediaKeys': _ownMediaKeys,
+      'hideSong': player.songHidden,
       'checkUpdates': checkUpdates,
       'remote': remote.on,
       if (remote.id.isNotEmpty) 'deviceId': remote.id,
@@ -206,6 +208,7 @@ class AppModel {
         'normalize': loudness.enabled,
         'skipSilence': loudness.skipSilence,
         'ownMediaKeys': _ownMediaKeys,
+        'hideSong': player.songHidden,
         'shortcuts': shortcuts.changes,
       },
       later: later.songs,
@@ -233,6 +236,7 @@ class AppModel {
     sort.value = SortBy.values.asNameMap()[s['sort']] ?? sort.value;
     accent.value = Accent.values.asNameMap()[s['accent']] ?? accent.value;
     if (s['ownMediaKeys'] case final bool on) setOwnMediaKeys(on);
+    if (s['hideSong'] case final bool on) player.songHidden = on;
     loudness.addMeasured(b.loudness);
     if (s['normalize'] case final bool on) loudness.enabled = on;
     player.normalizationChanged();
@@ -291,6 +295,11 @@ class AppModel {
   void setOwnMediaKeys(bool on) {
     _ownMediaKeys = on;
     _updateMediaKeys();
+    _save();
+  }
+
+  void setHideSong(bool on) {
+    player.songHidden = on;
     _save();
   }
 

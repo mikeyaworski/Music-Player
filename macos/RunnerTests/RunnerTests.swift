@@ -81,6 +81,22 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(there.count, 4)
   }
 
+  func testHidesTheSong() {
+    var pressed: [String] = []
+    let player = Player { name, _ in pressed.append(name) }
+    player.setVolume(0)
+    player.songHidden = true
+    player.open(song("a.flac"), play: false, startMs: 0)
+    let center = MPNowPlayingInfoCenter.default()
+    func title() -> String? { center.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String }
+    XCTAssertEqual(title(), "Music Player")
+    XCTAssertFalse("\(center.nowPlayingInfo!)".contains("a.flac"))
+    player.press(.next)
+    XCTAssertEqual(pressed.last, "skip")
+    player.songHidden = false
+    XCTAssertEqual(title(), "a.flac")
+  }
+
   func testPauseKeepsThePlaceAndSeekMovesIt() {
     var position = -1
     let player = Player { name, value in

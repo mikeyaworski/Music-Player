@@ -102,6 +102,27 @@ void main() {
       expect(pressed.length, 2);
     });
 
+    test('hides the song from Windows, but not that there is one', () async {
+      const channel = MethodChannel('music_player/windows');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final shown = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'nowPlaying') shown.add(call.arguments as Map);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      player.songHidden = true;
+      expect(shown.last['title'], '');
+      player.playFrom(library.songs, 0);
+      await until(() => player.playing && on('a.mp3'), 'first song');
+      for (final s in shown.skip(1)) {
+        expect([s['title'], s['artist'], s['album']], ['Music Player', '', '']);
+      }
+      player.songHidden = false;
+      expect(shown.last['title'], player.current!.title);
+    });
+
     test('plays through a list, skipping what can\'t be played', () async {
       player.playFrom(library.songs, 0);
       await until(() => player.playing && on('a.mp3'), 'first song');

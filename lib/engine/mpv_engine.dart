@@ -131,6 +131,14 @@ class MpvEngine extends AudioEngine {
     _showNowPlaying();
   }
 
+  bool _hideSong = false;
+
+  @override
+  void hideSong(bool hide) {
+    _hideSong = hide;
+    _showNowPlaying();
+  }
+
   void _showNowPlaying() {
     if (_elsewhere case final song?) {
       _windows.invokeMethod<void>('nowPlaying', {
@@ -143,9 +151,14 @@ class MpvEngine extends AudioEngine {
     }
     final t = _current;
     _windows.invokeMethod<void>('nowPlaying', {
-      'title': t?.title ?? '',
-      'artist': t?.artist ?? '',
-      'album': t?.album ?? '',
+      // Without a title there would be no buttons either.
+      'title': t == null
+          ? ''
+          : _hideSong
+          ? 'Music Player'
+          : t.title,
+      'artist': _hideSong ? '' : t?.artist ?? '',
+      'album': _hideSong ? '' : t?.album ?? '',
       'playing': _playing && t != null,
     }).ignore();
   }
