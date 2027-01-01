@@ -1,4 +1,4 @@
-package com.offlinemusic.music_player
+package com.mikeyaworski.music_player
 
 import android.annotation.SuppressLint
 import android.content.Context

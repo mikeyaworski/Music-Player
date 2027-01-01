@@ -1,4 +1,4 @@
-package com.offlinemusic.music_player
+package com.mikeyaworski.music_player
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
  * that it has the same signature, and restarts nothing by itself.
  */
 object Installer {
-    private const val ACTION = "com.offlinemusic.music_player.INSTALLED"
+    private const val ACTION = "com.mikeyaworski.music_player.INSTALLED"
     private var receiver: BroadcastReceiver? = null
 
     /**

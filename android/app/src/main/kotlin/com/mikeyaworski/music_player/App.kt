@@ -1,4 +1,4 @@
-package com.offlinemusic.music_player
+package com.mikeyaworski.music_player
 
 import android.app.Application
 import io.flutter.embedding.engine.FlutterEngine

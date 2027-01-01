@@ -1,4 +1,4 @@
-package com.offlinemusic.music_player
+package com.mikeyaworski.music_player
 
 import androidx.annotation.OptIn
 import androidx.media3.common.C

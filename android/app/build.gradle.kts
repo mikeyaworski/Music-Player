@@ -8,7 +8,7 @@ plugins {
 val releaseKey: String? = System.getenv("ANDROID_KEY_FILE")
 
 android {
-    namespace = "com.offlinemusic.music_player"
+    namespace = "com.mikeyaworski.music_player"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -18,8 +18,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.offlinemusic.music_player"
+        applicationId = "com.mikeyaworski.music_player"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
