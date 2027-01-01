@@ -76,7 +76,11 @@ bool isPhone = Platform.isAndroid; // Tests change this.
 bool isDesktopWindows = Platform.isWindows; // Tests change this.
 
 /// Whether yt-dlp and ffmpeg can run here, to search for and download songs.
-bool canImport = Platform.isWindows || Platform.isMacOS; // Tests change this.
+/// On Android they do so in Termux, which the user is asked to set up first.
+bool canImport =
+    Platform.isWindows ||
+    Platform.isMacOS ||
+    Platform.isAndroid; // Tests change this.
 
 /// Both return false if the file or folder is no longer there.
 Future<bool> showInFolder(String file) async =>
@@ -157,6 +161,10 @@ Future<bool> hasStorageAccess() async =>
 
 Future<void> requestStorageAccess() =>
     _system.invokeMethod<void>('requestStorageAccess');
+
+/// The part of Android's internal storage that apps can share.
+Future<String> sharedStorage() async =>
+    (await _system.invokeMethod<String>('sharedStorage'))!;
 
 /// Internal storage and any SD cards.
 Future<List<String>> storageRoots() async =>

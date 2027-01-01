@@ -6,16 +6,19 @@ import '../core/song.dart';
 import '../core/youtube_search.dart';
 import '../platform.dart' as platform;
 import 'dialogs.dart';
+import 'termux_setup.dart';
 import 'theme.dart';
 import 'tool_log.dart';
 
 /// Looks [text] up on YouTube, and imports the result that the user picks.
 /// Without any, the user first types what to look for.
-Future<void> searchAndImport(BuildContext context, [String text = '']) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => _SearchDialog(text, title: 'Search and import'),
-    );
+Future<void> searchAndImport(BuildContext context, [String text = '']) async {
+  if (!await readyToImport(context) || !context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _SearchDialog(text, title: 'Search and import'),
+  );
+}
 
 /// The same, for something to take the place of [song]. The user decides about
 /// that later, in the [ReplacementBar].
@@ -24,6 +27,7 @@ Future<void> replaceSong(BuildContext context, Song song) async {
   if (app.replacingSongs != null) {
     return app.say('First choose what to keep of the song you replaced before');
   }
+  if (!await readyToImport(context) || !context.mounted) return;
   await showDialog<void>(
     context: context,
     builder: (_) => _SearchDialog(
@@ -193,40 +197,66 @@ class _SearchDialogState extends State<_SearchDialog> {
       if (r.by.isNotEmpty) r.by,
       if (r.album.isNotEmpty) r.album,
     ].join(' · ');
+    final title = Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis);
+    Widget faint(String text) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Grays.faint),
+    );
+    final length = r.durationMs > 0 ? clock(r.durationMs) : '';
+    final buttons = [
+      IconButton(
+        tooltip: 'Open on YouTube',
+        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+        onPressed: () => _app.openLink(platform.youtubeVideo(r.id)),
+      ),
+      SizedBox(
+        width: 104,
+        child: here != null
+            ? _here(here)
+            : FilledButton.tonal(
+                onPressed: _app.importer.running ? null : () => _import(r),
+                child: const Text('Import'),
+              ),
+      ),
+    ];
+    if (platform.isPhone) {
+      // There is no room for a title next to the buttons.
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            title,
+            Row(
+              children: [
+                Expanded(
+                  child: faint(
+                    [length, about].where((s) => s.isNotEmpty).join(' · '),
+                  ),
+                ),
+                ...buttons,
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return ListTile(
       contentPadding: rowPadding,
-      title: Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: about.isEmpty
-          ? null
-          : Text(
-              about,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Grays.faint),
-            ),
+      title: title,
+      subtitle: about.isEmpty ? null : faint(about),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (r.durationMs > 0)
+          if (length.isNotEmpty)
             Text(
-              clock(r.durationMs),
+              length,
               style: const TextStyle(color: Grays.faint, fontSize: 13),
             ),
           const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Open on YouTube',
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            onPressed: () => _app.openLink(platform.youtubeVideo(r.id)),
-          ),
-          SizedBox(
-            width: 104,
-            child: here != null
-                ? _here(here)
-                : FilledButton.tonal(
-                    onPressed: _app.importer.running ? null : () => _import(r),
-                    child: const Text('Import'),
-                  ),
-          ),
+          ...buttons,
         ],
       ),
     );
@@ -275,6 +305,7 @@ class _SearchDialogState extends State<_SearchDialog> {
     return ListenableBuilder(
       listenable: Listenable.merge([job, _app.library, _app.controls]),
       builder: (context, _) => AlertDialog(
+        insetPadding: platform.isPhone ? const EdgeInsets.all(16) : null,
         title: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         content: SizedBox(
           width: 640,

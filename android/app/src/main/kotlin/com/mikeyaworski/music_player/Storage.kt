@@ -12,6 +12,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
+import android.provider.OpenableColumns
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -40,6 +41,8 @@ object Storage {
                     hearBroadcasts(context, call.arguments as Boolean)
                     result.success(null)
                 }
+                "sharedStorage" ->
+                    result.success(Environment.getExternalStorageDirectory().path)
                 "storageRoots" -> result.success(roots(context))
                 "openLink" -> {
                     val link = Uri.parse(call.arguments as String)
@@ -77,6 +80,13 @@ object Storage {
                             context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                         }
                     }
+                }
+                "pickSongList" -> {
+                    // File apps disagree on what a CSV is, so allow all.
+                    val ask = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*")
+                    pick(ask, result) { file -> file?.let { copy(context, it).path } }
                 }
                 else -> result.notImplemented()
             }
@@ -118,6 +128,23 @@ object Storage {
             picked = null
             result.error("file", "This device has no file picker", null)
         }
+    }
+
+    /** A copy of a chosen file, with its name, which may be what a playlist gets. */
+    private fun copy(context: Context, file: Uri): File {
+        val name = context.contentResolver
+            .query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        val folder = File(context.cacheDir, "chosen")
+        folder.deleteRecursively()
+        folder.mkdirs()
+        // Another app gives the name, so don't let it lead elsewhere.
+        val safe = name?.replace('/', '_')?.takeIf { it.trim('.').isNotEmpty() } ?: "Songs.csv"
+        val copy = File(folder, safe)
+        context.contentResolver.openInputStream(file)!!.use { from ->
+            copy.outputStream().use { from.copyTo(it) }
+        }
+        return copy
     }
 
     fun onActivityResult(request: Int, file: Uri?) {

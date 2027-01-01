@@ -20,6 +20,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
+    <!-- Import songs with the yt-dlp in Termux, also with the screen off. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+
     <application
         android:label="Music Player"
         android:name=".App"
@@ -102,6 +106,14 @@
                 <action android:name="android.media.browse.MediaBrowserService"/>
             </intent-filter>
         </service>
+        <service
+            android:name=".ImportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"/>
+        <!-- Termux answers with a pending intent, which doesn't need it exported. -->
+        <receiver
+            android:name=".TermuxResult"
+            android:exported="false"/>
         <!-- Lists the app in Android Auto. -->
         <meta-data
             android:name="com.google.android.gms.car.application"
@@ -118,6 +130,7 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <package android:name="com.termux"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

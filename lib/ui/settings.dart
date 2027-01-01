@@ -4,6 +4,7 @@ import '../app_model.dart';
 import '../platform.dart' as platform;
 import 'devices.dart';
 import 'shortcuts_dialog.dart';
+import 'termux_setup.dart';
 import 'theme.dart';
 import 'update.dart';
 
@@ -99,6 +100,14 @@ Future<void> showSettings(BuildContext context) => showDialog<void>(
                 onChanged: (on) => setState(() => app.setHideSong(on)),
               ),
               const RemoteSettings(),
+              if (app.termux case final termux?)
+                ListTile(
+                  contentPadding: rowPadding,
+                  title: const Text('Set up importing'),
+                  subtitle: const Text('Songs are downloaded with Termux.'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showTermuxSetup(context, termux),
+                ),
               if (!platform.isPhone)
                 ListTile(
                   contentPadding: rowPadding,

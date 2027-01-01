@@ -10,11 +10,17 @@ import '../core/spotify.dart';
 import '../core/spotify_account.dart';
 import '../platform.dart' as platform;
 import 'dialogs.dart';
+import 'termux_setup.dart';
 import 'theme.dart';
 import 'tool_log.dart';
 
-Future<void> showImport(BuildContext context) =>
-    showDialog<void>(context: context, builder: (_) => const _ImportDialog());
+Future<void> showImport(BuildContext context) async {
+  if (!await readyToImport(context) || !context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (_) => const _ImportDialog(),
+  );
+}
 
 class _ImportDialog extends StatefulWidget {
   const _ImportDialog();

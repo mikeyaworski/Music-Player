@@ -27,6 +27,7 @@ import 'mac_tools.dart';
 import 'platform.dart' as platform;
 import 'player.dart';
 import 'remote.dart';
+import 'termux.dart';
 import 'ui/theme.dart';
 
 enum SortBy { title, artist, album, newest }
@@ -107,6 +108,29 @@ class AppModel {
     controls.addListener(_updateMediaKeys);
   }
 
+  /// Null where yt-dlp and ffmpeg don't need it.
+  Termux? termux;
+
+  /// Whether [termux] was once found to have all that an import needs.
+  bool termuxReady = false;
+  void setTermuxReady() {
+    if (termuxReady) return;
+    termuxReady = true;
+    _save();
+  }
+
+  void useTermux(Termux t) {
+    termux = t;
+    var awake = false;
+    importer
+      ..startProcess = t.start
+      ..killProcess = t.stop
+      ..createTemp = t.createTemp
+      ..addListener(() {
+        if (importer.running != awake) t.keepAwake(awake = importer.running);
+      });
+  }
+
   static Future<AppModel> load() async {
     final dir = await platform.dataDir();
     final library = Library(dir);
@@ -126,6 +150,9 @@ class AppModel {
       loudness,
       dir,
     );
+    if (Platform.isAndroid) {
+      app.useTermux(Termux(await platform.sharedStorage()));
+    }
     await app._restore();
     void showIcon() => platform.showIcon(app.accent.value.name);
     app.accent.addListener(showIcon);
@@ -152,6 +179,7 @@ class AppModel {
       remote.id = j['deviceId'] as String? ?? '';
       _ownMediaKeys = j['ownMediaKeys'] as bool;
       searchMusic = j['searchMusic'] as bool? ?? false;
+      termuxReady = j['termuxReady'] as bool? ?? false;
       closedFolders.addAll([
         for (final f in j['closedFolders'] as List? ?? const []) '$f',
       ]);
@@ -189,6 +217,7 @@ class AppModel {
       'remote': remote.on,
       if (remote.id.isNotEmpty) 'deviceId': remote.id,
       'searchMusic': searchMusic,
+      if (termuxReady) 'termuxReady': true,
       'closedFolders': [...closedFolders],
       if (replacing.value case final r?)
         'replacing': [r.original, r.replacement],
@@ -404,6 +433,7 @@ class AppModel {
   YoutubeSearch newSearch() => YoutubeSearch(
     startProcess: importer.startProcess,
     killProcess: importer.killProcess,
+    createTemp: importer.createTemp,
   );
 
   /// True once the video is in the library.

@@ -88,7 +88,9 @@ class ImportProblem implements Exception {
   const ImportProblem(this.message);
 }
 
-String _missing(String tool) => Platform.isMacOS
+String _missing(String tool) => Platform.isAndroid
+    ? '$tool doesn\'t work in Termux. See Settings > Set up importing.'
+    : Platform.isMacOS
     ? '$tool wasn\'t found. Install it, for example with Homebrew: '
           'brew install yt-dlp ffmpeg'
     : '$tool wasn\'t found. Install it and make sure it\'s on your PATH, '
@@ -279,7 +281,7 @@ class _Item {
 }
 
 /// Downloads YouTube videos and playlists, except what the library already has,
-/// with the yt-dlp and ffmpeg installed on this computer. The songs of Spotify
+/// with the yt-dlp and ffmpeg installed on this device. The songs of Spotify
 /// playlists are looked up on YouTube.
 class YoutubeImport extends ChangeNotifier {
   bool running = false, _cancelled = false;
@@ -329,6 +331,10 @@ class YoutubeImport extends ChangeNotifier {
       // yt-dlp starts helper processes; /T ends those as well.
       Process.run('taskkill', ['/PID', '$pid', '/T', '/F']);
 
+  /// Makes a folder that those programs can use too.
+  Directory Function(String name) createTemp =
+      Directory.systemTemp.createTempSync;
+
   /// Consecutive [progress] lines take each other's place.
   void _log(String line, {bool progress = false}) {
     line = line.trimRight();
@@ -376,7 +382,7 @@ class YoutubeImport extends ChangeNotifier {
       final targets = links.trim().isEmpty && files.isNotEmpty
           ? const <ImportLink>[]
           : ImportLink.all(links);
-      temp = Directory.systemTemp.createTempSync('music-player-import');
+      temp = createTemp('music-player-import');
       await _need('yt-dlp', ['--version'], temp);
       await _need('ffmpeg', ['-version'], temp);
 
@@ -517,6 +523,7 @@ class YoutubeImport extends ChangeNotifier {
     final search = _search = YoutubeSearch(
       startProcess: startProcess,
       killProcess: killProcess,
+      createTemp: createTemp,
     );
     search.onLog = () => _log(search.log.last);
     try {

@@ -23,6 +23,7 @@ class App : Application() {
         CarLibrary.attach(messenger)
         Elsewhere.attach(this, messenger)
         Storage.attach(this, messenger)
+        Termux.attach(this, messenger)
         LoudnessMeter.attach(messenger)
     }
 

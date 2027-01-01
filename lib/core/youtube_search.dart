@@ -38,7 +38,14 @@ class YoutubeSearch {
   })
   startProcess;
   final void Function(int pid) killProcess;
-  YoutubeSearch({required this.startProcess, required this.killProcess});
+  final Directory Function(String name) createTemp;
+  YoutubeSearch({
+    required this.startProcess,
+    required this.killProcess,
+    this.createTemp = _createTemp,
+  });
+  static Directory _createTemp(String name) =>
+      Directory.systemTemp.createTempSync(name);
 
   /// What yt-dlp says, newest last.
   final List<String> log = [];
@@ -81,7 +88,7 @@ class YoutubeSearch {
     log.clear();
     Directory? temp;
     try {
-      temp = Directory.systemTemp.createTempSync('music-player-search');
+      temp = createTemp('music-player-search');
       final p = _process = await startProcess(
         'yt-dlp',
         arguments(text, music: music),

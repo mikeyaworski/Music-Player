@@ -2,6 +2,7 @@ package com.mikeyaworski.music_player
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,6 +17,21 @@ class PlayerActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         Storage.onActivityResult(requestCode, data?.data.takeIf { resultCode == RESULT_OK })
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // It is empty if the question was interrupted.
+        if (requestCode == Termux.REQUEST && grantResults.isNotEmpty()) {
+            Termux.onRequestPermissionsResult(
+                this,
+                grantResults[0] == PackageManager.PERMISSION_GRANTED,
+            )
+        }
     }
 
     override fun onStop() {
