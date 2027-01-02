@@ -7,7 +7,7 @@ import 'later.dart';
 import 'song.dart';
 import 'youtube_search.dart';
 
-/// A song in a Spotify playlist. It can't be downloaded from there, but this is
+/// A song on Spotify. It can't be downloaded from there, but this is
 /// enough to find it elsewhere.
 class SpotifyTrack {
   final String uri, title;
@@ -21,6 +21,52 @@ class SpotifyTrack {
 
   /// What to type into a search. More artists than one tend to bring up less.
   String get searchText => [?artists.firstOrNull, title].join(' ');
+
+  /// Reads the song from the page that other sites embed, which anybody can see.
+  ///
+  /// [fetch] gives null for a page that doesn't exist. Throws an [ImportProblem]
+  /// if it doesn't work out.
+  static Future<SpotifyTrack> load(
+    String id, {
+    required Future<String?> Function(Uri) fetch,
+  }) async {
+    final page = await fetch(Uri.https('open.spotify.com', '/embed/track/$id'));
+    if (_entity(page ?? '')
+        case {
+              'type': 'track',
+              'name': final String title,
+              'artists': final List artists,
+            } &&
+            final Map entity
+        when title.trim().isNotEmpty) {
+      return SpotifyTrack('spotify:track:$id', title.trim(), [
+        for (final a in artists)
+          if (a case {'name': final String name} when name.trim().isNotEmpty)
+            name.trim(),
+      ], durationMs: (entity['duration'] as num? ?? 0).round());
+    }
+    throw const ImportProblem('Spotify doesn\'t show that song.');
+  }
+}
+
+/// What an embedded page is about. Null if it doesn't say.
+Object? _entity(String page) {
+  final data = RegExp(
+    r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>',
+    dotAll: true,
+  ).firstMatch(page)?.group(1);
+  try {
+    if (jsonDecode(data ?? '') case {
+      'props': {
+        'pageProps': {'state': {'data': {'entity': final Object entity}}},
+      },
+    }) {
+      return entity;
+    }
+  } on FormatException {
+    // Not a page like that.
+  }
+  return null;
 }
 
 /// Spotify only shows this, or all of it, to somebody with an account.
@@ -109,53 +155,35 @@ class SpotifyPlaylist {
   static ({SpotifyPlaylist list, int shown, bool bySpotify})? parse(
     String page,
   ) {
-    final data = RegExp(
-      r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>',
-      dotAll: true,
-    ).firstMatch(page)?.group(1);
-    try {
-      if (jsonDecode(data ?? '') case {
-        'props': {
-          'pageProps': {
-            'state': {
-              'data': {
-                'entity':
-                    {'name': final String name, 'trackList': final List list} &&
-                    final Map entity,
-              },
-            },
-          },
-        },
-      }) {
-        final tracks = [
-          for (final t in list)
-            if (t
-                case {
-                  'entityType': 'track', // Rather than a podcast.
-                  'uri': final String uri,
-                  'title': final String title,
-                }
-                when title.trim().isNotEmpty)
-              SpotifyTrack(
-                uri,
-                title.trim(),
-                // Names may have commas too, but with an ordinary space.
-                '${t['subtitle'] ?? ''}'
-                    .split(',\u00a0')
-                    .map((a) => a.trim())
-                    .where((a) => a.isNotEmpty)
-                    .toList(),
-                durationMs: (t['duration'] as num? ?? 0).round(),
-              ),
-        ];
-        return (
-          list: SpotifyPlaylist(name.trim(), tracks),
-          shown: list.length,
-          bySpotify: entity['subtitle'] == 'Spotify',
-        );
-      }
-    } on FormatException {
-      // Not a page like that.
+    if (_entity(page)
+        case {'name': final String name, 'trackList': final List list} &&
+            final Map entity) {
+      final tracks = [
+        for (final t in list)
+          if (t
+              case {
+                'entityType': 'track', // Rather than a podcast.
+                'uri': final String uri,
+                'title': final String title,
+              }
+              when title.trim().isNotEmpty)
+            SpotifyTrack(
+              uri,
+              title.trim(),
+              // Names may have commas too, but with an ordinary space.
+              '${t['subtitle'] ?? ''}'
+                  .split(',\u00a0')
+                  .map((a) => a.trim())
+                  .where((a) => a.isNotEmpty)
+                  .toList(),
+              durationMs: (t['duration'] as num? ?? 0).round(),
+            ),
+      ];
+      return (
+        list: SpotifyPlaylist(name.trim(), tracks),
+        shown: list.length,
+        bySpotify: entity['subtitle'] == 'Spotify',
+      );
     }
     return null;
   }

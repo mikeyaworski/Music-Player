@@ -55,14 +55,63 @@ void main() {
         reason: link,
       );
     }
+    for (final link in [
+      'https://open.spotify.com/track/$_id?si=abc&utm_source=copy-link',
+      'https://open.spotify.com/intl-de/track/$_id',
+      'spotify:track:$_id',
+    ]) {
+      final got = ImportLink(link);
+      expect((got.spotifyTrack, got.spotify), (_id, null), reason: link);
+    }
     for (final bad in [
-      'https://open.spotify.com/track/$_id',
+      'https://open.spotify.com/album/$_id',
+      'https://open.spotify.com/track/short',
       'https://open.spotify.com/playlist/short',
       'https://evil.com/playlist/$_id',
       'https://evilopen.spotify.com.evil.com/playlist/$_id',
       'https://spotify.link/abc',
     ]) {
       expect(() => ImportLink(bad), throwsA(isA<ImportProblem>()), reason: bad);
+    }
+  });
+
+  test('reads a single song', () async {
+    Future<SpotifyTrack> load(String? page) => SpotifyTrack.load(
+      _id,
+      fetch: (url) async {
+        expect('$url', 'https://open.spotify.com/embed/track/$_id');
+        return page;
+      },
+    );
+    String page(Map<String, Object?> entity) =>
+        '<script id="__NEXT_DATA__" type="application/json">${jsonEncode({
+          'props': {
+            'pageProps': {
+              'state': {
+                'data': {'entity': entity},
+              },
+            },
+          },
+        })}</script>';
+    final track = await load(
+      page({
+        'type': 'track',
+        'name': 'Patek',
+        'artists': [
+          {'name': 'Future'},
+          {'name': 'Lil Uzi Vert'},
+        ],
+        'duration': 280665,
+      }),
+    );
+    expect(track.name, 'Future, Lil Uzi Vert - Patek');
+    expect((track.uri, track.durationMs), ('spotify:track:$_id', 280665));
+    for (final bad in [
+      null,
+      '<html>',
+      page({'type': 'episode', 'name': 'Talk', 'artists': []}),
+    ]) {
+      expect(await _problem(load(bad)), contains('that song'));
     }
   });
 

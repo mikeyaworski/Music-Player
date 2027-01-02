@@ -1854,6 +1854,21 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('takes a link to a song on Spotify', (t) async {
+    await start(t);
+    await t.tap(find.byTooltip('Import from YouTube or Spotify'));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byType(TextField).last,
+      'https://open.spotify.com/track/3f9RZbFJrmttvXYwiwqDlb?si=x',
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('looked up on YouTube'), findsOneWidget);
+    expect(find.textContaining('Create a playlist'), findsNothing);
+    await shot(t, 'import_spotify_song');
+    await finish(t);
+  });
+
   testWidgets('offers an account for Spotify playlists only if needed', (
     t,
   ) async {

@@ -270,6 +270,56 @@ void main() {
       expect(app.importer.done, app.importer.total);
     });
 
+    group('a single song', () {
+      const song = 'https://open.spotify.com/track/3f9RZbFJrmttvXYwiwqDlb?si=x';
+      void tune(int n) =>
+          app.importer.fetchPage = (url) async =>
+              '<script id="__NEXT_DATA__">${jsonEncode({
+                'props': {
+                  'pageProps': {
+                    'state': {
+                      'data': {
+                        'entity': {
+                          'type': 'track', 'name': 'Tune $n', //
+                          'artists': [
+                            {'name': 'Band'},
+                          ],
+                        },
+                      },
+                    },
+                  },
+                },
+              })}</script>';
+
+      test('is found and imported, without a playlist', () async {
+        tune(2);
+        await import(song);
+        expect(app.importer.problem, null);
+        expect(app.importer.failures, isEmpty);
+        expect(app.importer.added, 1);
+        expect(app.imported.map((s) => youtubeIdOf(s.path)), ['video000002']);
+        expect(app.playlists.all, isEmpty);
+        await import(song);
+        expect((app.importer.added, app.importer.alreadyHere), (0, 1));
+      });
+
+      test('can be kept for later if there is no match', () async {
+        tune(5);
+        await import(song);
+        expect(app.importer.problem, null);
+        expect(app.importer.failedSongs, ['Band - Tune 5']);
+      });
+
+      test('doesn\'t stop other links if it is gone', () async {
+        app.importer.fetchPage = (_) async => null;
+        await import(song);
+        expect(app.importer.problem, contains('that song'));
+        await import('$song https://youtu.be/video000001');
+        expect(app.importer.problem, startsWith('Song 3f9RZb'));
+        expect(app.importer.added, 1);
+      });
+    });
+
     test('imports playlists from files too, with links or without', () async {
       Future<void> files(String links) => app.importFromYoutube(
         links,

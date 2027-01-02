@@ -191,7 +191,7 @@ void main() {
     // It isn't asked again.
     await t.tap(find.byTooltip('Import from YouTube or Spotify'));
     await t.pumpAndSettle();
-    expect(find.text('Video or playlist links'), findsOneWidget);
+    expect(find.text('Links to videos, songs or playlists'), findsOneWidget);
     await shot(t, 'phone_import');
     t.view.viewInsets = const FakeViewPadding(bottom: 320);
     await t.pumpAndSettle();

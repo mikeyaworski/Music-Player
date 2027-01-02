@@ -95,7 +95,7 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   it once you confirm, and shows the links to the release and the file. Looking for updates is the only thing the app does online
   by itself, and can be turned off in Settings. On macOS the app has to be in the
   Applications folder for this, or another one that you can change.
-- **The importer** takes links to videos and playlists, several at a time if you like. It
+- **The importer** takes links to videos, songs and playlists, several at a time if you like. It
   needs `yt-dlp` and `ffmpeg`: on Windows on the PATH, on a Mac
   for example from Homebrew, with `brew install yt-dlp ffmpeg`, and on Android in
   Termux, as below. Files are named
@@ -124,6 +124,8 @@ tags in the files, and plays them. No account, no artwork, no online lookups of 
   own account, for which you register a free app with Spotify. The account that
   registers it needs Premium.
   Spotify's own playlists stop at 100 songs even then.
+- **Single songs on Spotify** can be imported by their link in the same way, which
+  never needs an account.
 - **CSV files** of playlists can be imported in the same way, whatever their length:
   those that [Exportify](https://exportify.app) and
   [TuneMyMusic](https://www.tunemymusic.com) make, also with several playlists in
@@ -194,7 +196,7 @@ first time; allow it under System Settings > Privacy & Security.
 
 ## Code
 
-- `lib/core` – tags, library, playlists, queue, loudness, importer, Spotify playlists
+- `lib/core` – tags, library, playlists, queue, loudness, importer, Spotify
 - `lib/engine` – playback: libmpv on Windows, Media3 on Android,
   AVAudioEngine on macOS
 - `lib/controls.dart` – what the screens control: the player here or on another device

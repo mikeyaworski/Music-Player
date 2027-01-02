@@ -174,6 +174,7 @@ class _ImportDialogState extends State<_ImportDialog> {
             .length +
         _wanted.length;
     final spotify = targets.any((t) => t.spotify != null) || _wanted.isNotEmpty;
+    final lookedUp = spotify || targets.any((t) => t.spotifyTrack != null);
     void start() => app.importFromYoutube(
       _link.text,
       files: _wanted,
@@ -238,7 +239,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                         keyboardType: TextInputType.text,
                         textInputAction: TextInputAction.done,
                         decoration: InputDecoration(
-                          labelText: 'Video or playlist links',
+                          labelText: 'Links to videos, songs or playlists',
                           hintText: 'https://www.youtube.com/…',
                           helperText: targets.length > 1
                               ? '${targets.length} links'
@@ -291,7 +292,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                           Text(
                             'yt-dlp downloads songs as M4A into your music folder. '
                             'Songs you already have are skipped.'
-                            '${spotify ? ' Songs from Spotify and files are looked up on YouTube.' : ''}',
+                            '${lookedUp ? ' Songs from Spotify and files are looked up on YouTube.' : ''}',
                             style: text.bodyMedium!.copyWith(
                               color: Grays.faint,
                             ),

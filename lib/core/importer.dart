@@ -10,11 +10,13 @@ import 'spotify_account.dart';
 import 'youtube_search.dart';
 
 /// What a link points to: a YouTube video, a YouTube playlist, a video that was
-/// opened from a playlist, or a Spotify playlist.
+/// opened from a playlist, or a playlist or song on Spotify.
 class ImportLink {
-  final String? video, playlist, spotify;
-  const ImportLink._(this.video, this.playlist) : spotify = null;
-  const ImportLink._spotify(String this.spotify)
+  final String? video, playlist, spotify, spotifyTrack;
+  const ImportLink._(this.video, this.playlist)
+    : spotify = null,
+      spotifyTrack = null;
+  const ImportLink._spotify({this.spotify, this.spotifyTrack})
     : video = null,
       playlist = null;
 
@@ -28,12 +30,15 @@ class ImportLink {
       );
     }
     if (host == 'open.spotify.com' || uri?.scheme == 'spotify') {
-      final id = RegExp(r'(?:^|[/:])playlist[/:]([A-Za-z0-9]{22})/?$')
-          .firstMatch(uri!.path)
-          ?.group(1);
-      if (id != null) return ImportLink._spotify(id);
+      final m = RegExp(r'(?:^|[/:])(playlist|track)[/:]([A-Za-z0-9]{22})/?$')
+          .firstMatch(uri!.path);
+      if (m != null) {
+        return m[1] == 'track'
+            ? ImportLink._spotify(spotifyTrack: m[2])
+            : ImportLink._spotify(spotify: m[2]);
+      }
       throw const ImportProblem(
-        'From Spotify, only links to playlists can be imported.',
+        'From Spotify, only links to songs and playlists can be imported.',
       );
     }
     final path = uri?.pathSegments ?? const <String>[];
@@ -281,8 +286,8 @@ class _Item {
 }
 
 /// Downloads YouTube videos and playlists, except what the library already has,
-/// with the yt-dlp and ffmpeg installed on this device. The songs of Spotify
-/// playlists are looked up on YouTube.
+/// with the yt-dlp and ffmpeg installed on this device. Songs from Spotify
+/// are looked up on YouTube.
 class YoutubeImport extends ChangeNotifier {
   bool running = false, _cancelled = false;
   String status = '';
@@ -392,25 +397,30 @@ class YoutubeImport extends ChangeNotifier {
       _Item video(String id) => videos.putIfAbsent(id, () => _Item(id: id));
       final problems = <String>[], notices = <String>[];
       var entryCount = 0;
+      _Item item(SpotifyTrack t) => tracks.putIfAbsent(
+        t.uri,
+        () => _Item(track: t, path: findHere?.call(t)),
+      );
       void addTracks(SpotifyPlaylist list) {
         if (list.notice case final notice?) notices.add(notice);
         entryCount += list.tracks.length;
         lists.add((
           name: list.name,
-          items: {
-            for (final t in list.tracks)
-              tracks.putIfAbsent(
-                t.uri,
-                () => _Item(track: t, path: findHere?.call(t)),
-              ),
-          },
+          items: {for (final t in list.tracks) item(t)},
         ));
       }
 
       for (final target in targets) {
         final playlist = target.playlist, spotify = target.spotify;
+        final song = target.spotifyTrack;
         try {
-          if (spotify != null) {
+          if (song != null) {
+            final track = await SpotifyTrack.load(song, fetch: fetchPage);
+            if (_cancelled) return false;
+            _log('[spotify] ${track.name}');
+            lists.add((name: null, items: {item(track)}));
+            entryCount++;
+          } else if (spotify != null) {
             final list = await SpotifyPlaylist.load(
               spotify,
               fetch: fetchPage,
@@ -436,7 +446,11 @@ class YoutubeImport extends ChangeNotifier {
           if (e is NeedsSpotifyAccount) needsAccount = true;
           if (targets.length == 1 && files.isEmpty) rethrow;
           // Do the others.
-          problems.add('Playlist ${spotify ?? playlist}: ${e.message}');
+          problems.add(
+            song != null
+                ? 'Song $song: ${e.message}'
+                : 'Playlist ${spotify ?? playlist}: ${e.message}',
+          );
         }
       }
       files.forEach(addTracks);
@@ -479,7 +493,11 @@ class YoutubeImport extends ChangeNotifier {
               if (!_cancelled) added++;
             }
           } on ImportProblem catch (e) {
-            if (targets.length == 1 && files.isEmpty && name == null) {
+            // A song from Spotify has a name, so it can be kept for later.
+            if (targets.length == 1 &&
+                files.isEmpty &&
+                name == null &&
+                item.track == null) {
               rethrow;
             }
             if (!_cancelled) {
